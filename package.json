@@ -1,0 +1,1 @@
+{"description":"Blender/GLB feasibility slice for a BGMI-style browser battle royale (original assets, scripted authoring).","name":"bgmi-blender-slice","private":true,"scripts":{"dev":"python -m http.server 8080","validate":"python tools/validate_glb.py"},"version":"0.1.0"}
