@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BGMI-Style Game — Blender/GLB Feasibility Slice</title>
+<link rel="stylesheet" href="src/style.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "./src/vendor/three.module.js",
+    "three/addons/": "./src/vendor/addons/"
+  }
+}
+</script>
+</head>
+<body>
+<canvas id="scene"></canvas>
+
+<header id="hud">
+  <h1>Blender / GLB Feasibility Slice</h1>
+  <p>Hero + bot (shared skeleton) · carbine · modular building · authored in Blender Python, loaded as GLB</p>
+  <div id="buttons">
+    <button data-anim="idle" class="active">Idle</button>
+    <button data-anim="walk">Walk</button>
+    <button data-anim="aim">Aim</button>
+    <button data-anim="reload">Reload</button>
+    <button id="quality">Quality: HIGH</button>
+  </div>
+  <div id="stats">loading…</div>
+  <ul id="assets"></ul>
+  <p style="margin-top:10px"><a href="index.html" style="color:#ffb02e">← Play Island Royale (full game)</a></p>
+</header>
+<div id="fallback-banner" hidden></div>
+
+<script>
+  window.addEventListener("error", (e) => {
+    const el = document.getElementById("stats");
+    if (el) el.textContent = "Error: " + (e.message || e.type);
+    console.error("SLICE_ERROR", e.message || e.type);
+  });
+</script>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

@@ -48,3 +48,63 @@ photoreal, and faces/clothing remain simplified. Expansion to the full game
 is justified for characters/weapons/buildings **if** a real-GPU frame-time
 check and Amit's Windows run pass; hand-modelled topology and smooth skin
 weights remain the quality ceiling to raise next.
+
+---
+
+# Full Game Expansion — Acceptance Evidence (26 Dec 2026)
+
+Amit approved expanding the slice into the full game ("Full game me expand
+karo", 26 Dec 2026). Measured on the build machine: Blender 5.2.4 LTS
+headless for assets; game checked in headless Chromium with SwiftShader
+software WebGL at 960×540. **Software-GL frame times are not real-GPU
+proof.**
+
+## Assets (tools/validate_glb.py, auto-discovers all GLBs)
+
+18 GLBs, **4,851,704 bytes (4.63 MiB), 93,900 triangles total**,
+`VALIDATE_OK`. New: building_b (162,972 B / 1,324 tris), building_c
+(248,524 / 2,848), building_d (193,060 / 2,128), weapon_ar (108,820 /
+3,684), weapon_smg (124,804 / 4,584), weapon_sniper (108,776 / 3,572),
+weapon_shotgun (76,024 / 2,352), buggy (307,200 / 11,004, wheel nodes
+asserted), tree (41,096 / 1,192), rock (20,780 / 220), crate (24,468 /
+544), airdrop (40,268 / 848), parachute (31,156 / 660), plane (112,112 /
+3,640). Hero/bot regenerated at identical sizes: 19 joints,
+idle/walk/aim/reload. All per-file triangle budgets met. All 14 new GLBs
+also rendered back through Blender Cycles CPU for a visual contact check.
+
+Conventions: weapons origin at pistol grip, barrel −Z / sights +Y (same
+attach rotation as rifle); buildings B/C/D door +Z, variant A door −Z
+(game rotates A by π); buggy origin ground centre, forward −Z, wheels
+`wheel_FL/FR/RL/RR` spin about local X.
+
+## Game checklist
+
+| # | Test | Result | Evidence |
+| --- | --- | --- | --- |
+| 1 | Lobby loads, hero showcase, settings | PASS | `docs/screenshots/game-lobby.png`; "All 18 GLB assets loaded" |
+| 2 | Parachute drop + landing | PASS | `docs/screenshots/game-drop.png`, `game-ground.png`; altitude HUD, auto-deploy |
+| 3 | Gameplay scene (town, bots, HUD, minimap, zone) | PASS | `docs/screenshots/game-fight.png` (Pochinki, ALIVE 21, zone timer) |
+| 4 | Console errors | PASS | Clean in lobby/drop/ground/fight/viewer (`GAME_READY {"missing":[]}`); `?break=1` shows only the deliberate 404 resource log |
+| 5 | Interactive input (Playwright) | PASS | Pointer lock, W movement, firing (mag 30→29), grenade, jump, crouch/reload keys, zero page errors |
+| 6 | Fallback on asset failure | PASS | `?break=1` → procedural stand-in + banner, game runs (`docs/screenshots/game-break.png`) |
+| 7 | Slice viewer still works | PASS | `viewer.html` `SLICE_READY`, aim animation, `?anim/?quality/?break` intact |
+| 8 | Draw calls ≤ 200 desktop | PASS | ~100–124 in Pochinki fight scene (merged LODs, culling, loot compaction) |
+| 9 | Triangles ≤ 1.2 M | PASS | ~0.77 M after LOD cuts; ~1.12 M in one pre-cut capture — inside budget, close to it |
+| 10 | First-playable download ≤ 20 MB | PASS | 4.85 MB GLBs + 1.7 MB vendored Three.js, offline, no CDN |
+| 11 | JS syntax | PASS | `node --check` on all 8 `src/*.js` files |
+| 12 | Fresh-copy run | PASS | Clean copy: validator `VALIDATE_OK`; served index/viewer/game.js/GLBs all HTTP 200 |
+| 13 | Frame p95 ≤ 16.7 ms desktop | NOT PROVEN | ~150–167 ms p95 in SwiftShader software WebGL — CPU rasterizer, not the scene; needs a real GPU |
+| 14 | Real-GPU HIGH / Amit's Windows run | NOT TESTED | Needs his machine; run steps are Windows PowerShell |
+| 15 | Full match to end screen | NOT PLAYED THROUGH | Win/death summary, zone endgame, buggy drive, airdrop landing logic exercised via test spawns only (software-GL speed) |
+| 16 | Mobile device / audible audio | NOT TESTED | Touch layout + procedural audio implemented; headless checks only, no errors |
+| 17 | Gated-link grep | PASS | No gated WBC link anywhere in the repo |
+
+## Verdict
+
+The full game is **built and playable in headless verification**: lobby,
+drop, five-town island, loot, 20 scheduled-animation bots, zone, buggy,
+airdrops, HUD/minimap/compass, mobile controls, procedural audio, summary
+screen and asset fallback, inside the download/draw-call/triangle budgets.
+It remains stylized scripted-Blender art, not photoreal and not
+hand-modelled. Ready to push pending a real-GPU frame-time check and
+Amit's Windows run, which only his machine can prove.

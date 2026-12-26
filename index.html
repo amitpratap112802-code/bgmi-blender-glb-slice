@@ -2,9 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>BGMI-Style Game — Blender/GLB Feasibility Slice</title>
-<link rel="stylesheet" href="src/style.css">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Island Royale — Solo TPP Battle Royale</title>
+<link rel="stylesheet" href="src/game.css">
 <script type="importmap">
 {
   "imports": {
@@ -16,29 +16,167 @@
 </head>
 <body>
 <canvas id="scene"></canvas>
+<div id="look-area" hidden></div>
 
-<header id="hud">
-  <h1>Blender / GLB Feasibility Slice</h1>
-  <p>Hero + bot (shared skeleton) · carbine · modular building · authored in Blender Python, loaded as GLB</p>
-  <div id="buttons">
-    <button data-anim="idle" class="active">Idle</button>
-    <button data-anim="walk">Walk</button>
-    <button data-anim="aim">Aim</button>
-    <button data-anim="reload">Reload</button>
-    <button id="quality">Quality: HIGH</button>
+<!-- ============ LOBBY ============ -->
+<section id="lobby">
+  <div id="lobby-panel">
+    <p id="lobby-mode">SOLO · TPP · 21 COMBATANTS</p>
+    <h1>ISLAND ROYALE</h1>
+    <p id="lobby-sub">An original browser battle royale. Drop onto the island, loot five
+      towns, outlast 20 AI opponents and stay inside the blue zone.
+      Assets are scripted Blender GLBs; there is no multiplayer, rank or store.</p>
+    <button id="start-btn" disabled>Loading assets…</button>
+    <p id="asset-status">Loading…</p>
+    <div class="setting-row">
+      <span>Graphics</span>
+      <div class="seg">
+        <button id="q-low">LOW</button>
+        <button id="q-high" class="active">HIGH</button>
+      </div>
+    </div>
+    <div class="setting-row">
+      <span>Mouse sensitivity</span>
+      <input id="sens" type="range" min="0.3" max="2.4" step="0.05" value="1">
+      <span id="sens-val">1.00</span>
+    </div>
+    <div class="setting-row">
+      <span>Sound</span>
+      <button id="sound-toggle" class="toggle active">ON</button>
+    </div>
+    <div id="controls-list">
+      <div><kbd>W A S D</kbd> Move</div>
+      <div><kbd>Mouse</kbd> Look</div>
+      <div><kbd>Shift</kbd> Sprint</div>
+      <div><kbd>Space</kbd> Jump / deploy parachute</div>
+      <div><kbd>C</kbd> Crouch</div>
+      <div><kbd>Left click</kbd> Fire</div>
+      <div><kbd>Right click</kbd> Aim (ADS)</div>
+      <div><kbd>R</kbd> Reload</div>
+      <div><kbd>1</kbd> / <kbd>2</kbd> Weapon slots</div>
+      <div><kbd>F</kbd> Pick up / enter buggy</div>
+      <div><kbd>G</kbd> Frag grenade</div>
+      <div><kbd>H</kbd> Use medkit</div>
+      <div><kbd>Esc</kbd> Pause</div>
+    </div>
+    <p id="lobby-links"><a href="viewer.html">Asset viewer (feasibility slice)</a></p>
   </div>
-  <div id="stats">loading…</div>
-  <ul id="assets"></ul>
-</header>
-<div id="fallback-banner" hidden></div>
+</section>
 
+<!-- ============ IN-MATCH HUD ============ -->
+<section id="hud" hidden>
+  <div id="top-left">
+    <div class="stat-box"><span class="stat-label">ALIVE</span><span id="alive-count">21</span></div>
+    <div class="stat-box"><span class="stat-label">KILLS</span><span id="kill-count">0</span></div>
+    <div id="perf"></div>
+  </div>
+  <canvas id="compass" width="340" height="26"></canvas>
+  <div id="top-right">
+    <canvas id="minimap" width="176" height="176"></canvas>
+    <div id="zone-timer">Zone: —</div>
+  </div>
+  <div id="killfeed"></div>
+  <div id="banner"></div>
+  <div id="altitude" hidden>
+    <div id="alt-num">150 m</div>
+    <div id="alt-speed">0 m/s</div>
+    <div id="alt-hint">Steer with WASD · Space to deploy parachute</div>
+  </div>
+  <div id="crosshair" hidden>
+    <span class="tick top"></span><span class="tick bottom"></span>
+    <span class="tick left"></span><span class="tick right"></span>
+    <span class="dot"></span>
+  </div>
+  <div id="hitmarker"><span></span><span></span><span></span><span></span></div>
+  <div id="hit-dir"></div>
+  <div id="vignette"></div>
+  <div id="scope" hidden></div>
+  <div id="prompt" hidden></div>
+  <div id="heal-wrap" hidden><div id="heal-fill"></div><span>Using medkit…</span></div>
+  <div id="bottom-left">
+    <div id="hp-row"><span id="hp-num">100</span>
+      <div id="bars">
+        <div id="boost-bar"><div id="boost-fill"></div></div>
+        <div id="health-bar"><div id="health-fill"></div></div>
+        <div id="stamina-wrap" hidden><div id="stamina-fill"></div></div>
+      </div>
+    </div>
+    <div id="consumables">
+      <span id="medkit-count">Medkit ×1 (H)</span>
+      <span id="grenade-count">Frag ×0 (G)</span>
+    </div>
+  </div>
+  <div id="bottom-right">
+    <div id="weapon-name">Unarmed</div>
+    <div id="ammo-big">—</div>
+    <div id="slots">
+      <div id="slot-1" class="slot active">1 — empty —</div>
+      <div id="slot-2" class="slot">2 — empty —</div>
+    </div>
+  </div>
+  <div id="fallback-note" hidden></div>
+  <button id="pause-btn" aria-label="Pause">II</button>
+
+  <!-- mobile controls -->
+  <div id="mobile-controls">
+    <div id="joystick"><div id="joy-knob"></div></div>
+    <div id="touch-buttons">
+      <button data-btn="fire" id="btn-fire">FIRE</button>
+      <button data-btn="aim" id="btn-aim">AIM</button>
+      <button data-btn="jump" id="btn-jump">JUMP</button>
+      <button data-btn="reload" id="btn-reload">RELOAD</button>
+      <button data-btn="crouch" id="btn-crouch">CROUCH</button>
+      <button data-btn="pickup" id="btn-pickup">USE</button>
+      <button data-btn="grenade" id="btn-grenade">FRAG</button>
+      <button data-btn="medkit" id="btn-medkit">HEAL</button>
+      <button data-btn="swap" id="btn-swap">SWAP</button>
+    </div>
+  </div>
+</section>
+
+<!-- ============ PAUSE ============ -->
+<section id="pause" hidden>
+  <div class="menu-panel">
+    <h2>Paused</h2>
+    <button id="resume-btn" class="menu-btn primary">Resume</button>
+    <button id="restart-btn" class="menu-btn">Restart match</button>
+    <div class="setting-row">
+      <span>Graphics</span>
+      <div class="seg">
+        <button id="pq-low">LOW</button>
+        <button id="pq-high" class="active">HIGH</button>
+      </div>
+    </div>
+    <div class="setting-row">
+      <span>Sound</span>
+      <button id="psound-toggle" class="toggle active">ON</button>
+    </div>
+    <button id="lobby-btn" class="menu-btn">Back to lobby</button>
+  </div>
+</section>
+
+<!-- ============ SUMMARY ============ -->
+<section id="summary" hidden>
+  <div class="menu-panel">
+    <p id="summary-rank">#21</p>
+    <h2 id="summary-title">Match over</h2>
+    <div id="summary-stats"></div>
+    <button id="again-btn" class="menu-btn primary">Play again</button>
+    <button id="summary-lobby-btn" class="menu-btn">Back to lobby</button>
+  </div>
+</section>
+
+<div id="fatal" hidden></div>
 <script>
   window.addEventListener("error", (e) => {
-    const el = document.getElementById("stats");
-    if (el) el.textContent = "Error: " + (e.message || e.type);
-    console.error("SLICE_ERROR", e.message || e.type);
+    console.error("GAME_ERROR", e.message || e.type);
+    var el = document.getElementById("fatal");
+    if (el && !window.__gameReady) {
+      el.hidden = false;
+      el.textContent = "Something went wrong while loading: " + (e.message || e.type);
+    }
   });
 </script>
-<script type="module" src="src/main.js"></script>
+<script type="module" src="src/game.js"></script>
 </body>
 </html>
