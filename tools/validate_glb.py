@@ -18,7 +18,8 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 
 # per-file triangle budgets from the asset brief
 TRI_BUDGETS = {
-    "building_b.glb": 6000, "building_c.glb": 6000, "building_d.glb": 6000,
+    "building_b.glb": 6000, "building_c.glb": 6000, "building_showcase.glb": 16000,
+    "building_d.glb": 6000,
     "weapon_ar.glb": 12000, "weapon_smg.glb": 12000,
     "weapon_sniper.glb": 12000, "weapon_shotgun.glb": 12000,
     "buggy.glb": 15000, "tree.glb": 3000, "rock.glb": 1000,
@@ -105,7 +106,7 @@ def main():
             assert tris <= TRI_BUDGETS[name], f"{name}: {tris} tris over budget {TRI_BUDGETS[name]}"
         if name in ("hero.glb", "bot.glb"):
             assert joints == 19, f"{name}: expected 19 joints, got {joints}"
-            assert sorted(anims) == ["aim", "idle", "reload", "walk"], f"{name}: animations {anims}"
+            assert sorted(anims) == ["aim", "fire", "idle", "reload", "walk"], f"{name}: animations {anims}"
         if name == "buggy.glb":
             for wheel in ("wheel_FL", "wheel_FR", "wheel_RL", "wheel_RR"):
                 assert wheel in node_names, f"buggy.glb: missing node {wheel} (have {node_names})"

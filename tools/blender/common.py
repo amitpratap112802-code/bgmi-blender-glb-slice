@@ -56,9 +56,15 @@ def camo_texture(name, base, blotches, size=256, seed=7):
     img = _new_image(name, size)
     px = [0.0] * (size * size * 4)
     shapes = []
-    for _ in range(90):
+    # two scales: large soft fields + smaller broken edge blotches so the
+    # pattern reads as printed fabric camo rather than smooth blobs
+    for _ in range(70):
         shapes.append((rnd.uniform(0, size), rnd.uniform(0, size),
-                       rnd.uniform(14, 52), rnd.uniform(8, 30),
+                       rnd.uniform(18, 56), rnd.uniform(10, 32),
+                       rnd.uniform(0, math.pi), rnd.choice(blotches)))
+    for _ in range(150):
+        shapes.append((rnd.uniform(0, size), rnd.uniform(0, size),
+                       rnd.uniform(5, 18), rnd.uniform(3, 10),
                        rnd.uniform(0, math.pi), rnd.choice(blotches)))
     for y in range(size):
         for x in range(size):
@@ -77,7 +83,9 @@ def camo_texture(name, base, blotches, size=256, seed=7):
                     r = r * (1 - t) + col[0] * t
                     g = g * (1 - t) + col[1] * t
                     b = b * (1 - t) + col[2] * t
+            # fine weave grain: alternating thread shading + speckle
             grain = rnd.uniform(-0.015, 0.015)
+            grain += 0.006 if (x + y) % 2 == 0 else -0.006
             i = (y * size + x) * 4
             px[i] = max(0.0, r + grain) ** 0.4545
             px[i + 1] = max(0.0, g + grain) ** 0.4545
@@ -168,6 +176,102 @@ def normal_noise_texture(name, size=256, seed=13, strength=1.6):
     return loaded
 
 
+def _write_png(path, size, rows):
+    """rows: list of rows of (r, g, b) 0..255 tuples. Direct PNG bytes so
+    Blender colour management cannot mangle data textures on save."""
+    raw = bytearray()
+    for row in rows:
+        raw.append(0)
+        for r, g, b in row:
+            raw += bytes((r, g, b, 255))
+
+    def chunk(tag, data):
+        c = struct.pack(">I", len(data)) + tag + data
+        return c + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+
+    png = (b"\x89PNG\r\n\x1a\n"
+           + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0))
+           + chunk(b"IDAT", zlib.compress(bytes(raw), 9))
+           + chunk(b"IEND", b""))
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as fh:
+        fh.write(png)
+
+
+def fabric_weave_normal_texture(name="fabric_normal", size=256, seed=17):
+    """Woven-fabric tangent-space normal map: plain-weave thread bumps
+    over low-frequency cloth undulation. Visibly finer than noise normal
+    at character close-up range; tiles seamlessly (period divides size)."""
+    rnd = random.Random(seed)
+    grid_n = 16
+    grid = [[rnd.uniform(0, 1) for _ in range(grid_n + 1)] for _ in range(grid_n + 1)]
+
+    def height(x, y):
+        gx, gy = (x % size) / size * grid_n, (y % size) / size * grid_n
+        ix, iy = int(gx), int(gy)
+        fx, fy = gx - ix, gy - iy
+        low = (grid[iy][ix] * (1 - fx) * (1 - fy) + grid[iy][ix + 1] * fx * (1 - fy)
+               + grid[iy + 1][ix] * (1 - fx) * fy + grid[iy + 1][ix + 1] * fx * fy)
+        # plain weave: warp/weft threads alternate over-under every 4 px
+        weave = math.sin(x * math.pi / 2.0) * math.sin(y * math.pi / 2.0)
+        thread = 0.5 + 0.5 * math.cos((x + y) * math.pi / 2.0)
+        return low * 0.55 + weave * 0.30 + thread * 0.15
+
+    rows = []
+    for y in range(size):
+        row = []
+        for x in range(size):
+            dx = (height(x + 1, y) - height(x - 1, y)) * 1.15
+            dy = (height(x, y + 1) - height(x, y - 1)) * 1.15
+            inv = 1.0 / math.sqrt(dx * dx + dy * dy + 1.0)
+            row.append((int(((-dx * inv) * 0.5 + 0.5) * 255),
+                        int(((-dy * inv) * 0.5 + 0.5) * 255),
+                        int((inv * 0.5 + 0.5) * 255)))
+        rows.append(row)
+    path = os.path.join(TEXTURES_DIR, name + ".png")
+    _write_png(path, size, rows)
+    img = bpy.data.images.get(name)
+    if img:
+        bpy.data.images.remove(img)
+    loaded = bpy.data.images.load(path)
+    loaded.colorspace_settings.name = "Non-Color"
+    loaded.pack()
+    return loaded
+
+
+def fabric_roughness_texture(name="fabric_rough", size=128, seed=19,
+                             base=0.92, variance=0.10):
+    """Roughness variation for cloth/gear: worn smoother patches in a
+    mostly-matte field. Written as greyscale data PNG (Non-Color)."""
+    rnd = random.Random(seed)
+    grid_n = 8
+    grid = [[rnd.uniform(-1, 1) for _ in range(grid_n + 1)] for _ in range(grid_n + 1)]
+    rows = []
+    for y in range(size):
+        row = []
+        for x in range(size):
+            gx, gy = x / size * grid_n, y / size * grid_n
+            ix, iy = int(gx), int(gy)
+            fx, fy = gx - ix, gy - iy
+            low = (grid[iy][ix] * (1 - fx) * (1 - fy) + grid[iy][ix + 1] * fx * (1 - fy)
+                   + grid[iy + 1][ix] * (1 - fx) * fy + grid[iy + 1][ix + 1] * fx * fy)
+            v = base + low * variance + rnd.uniform(-0.03, 0.03)
+            if (x + y) % 2 == 0:
+                v -= 0.02  # weave threads catch light slightly differently
+            g = max(0, min(255, int(v * 255)))
+            row.append((g, g, g))
+        rows.append(row)
+    path = os.path.join(TEXTURES_DIR, name + ".png")
+    _write_png(path, size, rows)
+    img = bpy.data.images.get(name)
+    if img:
+        bpy.data.images.remove(img)
+    loaded = bpy.data.images.load(path)
+    loaded.colorspace_settings.name = "Non-Color"
+    loaded.pack()
+    return loaded
+
+
 def sign_texture(name, bg, fg, size=256):
     """Painted shop sign: striped board with block lettering shapes."""
     img = _new_image(name, size)
@@ -195,7 +299,7 @@ def sign_texture(name, bg, fg, size=256):
 # ---------------------------------------------------------------- materials
 
 def material(name, color, roughness=0.85, metallic=0.0, tex=None, normal=None,
-             normal_strength=0.35, tex_repeat=1.0):
+             normal_strength=0.35, tex_repeat=1.0, rough_tex=None):
     mat = bpy.data.materials.get(name)
     if mat:
         bpy.data.materials.remove(mat)
@@ -223,6 +327,13 @@ def material(name, color, roughness=0.85, metallic=0.0, tex=None, normal=None,
         nmap.inputs["Strength"].default_value = normal_strength
         links.new(ntex.outputs["Color"], nmap.inputs["Color"])
         links.new(nmap.outputs["Normal"], bsdf.inputs["Normal"])
+    if rough_tex is not None:
+        # glTF exporter folds this into metallicRoughnessTexture (G=rough);
+        # the scalar Roughness input becomes roughnessFactor multiplier,
+        # so callers pass roughness=1.0 with an absolute-value map.
+        rtex = mat.node_tree.nodes.new("ShaderNodeTexImage")
+        rtex.image = rough_tex
+        links.new(rtex.outputs["Color"], bsdf.inputs["Roughness"])
     return mat
 
 
@@ -247,7 +358,8 @@ def _finish(obj, mat, bone=None, smooth=True):
     return obj
 
 
-def box(name, loc, dims, mat, bone=None, rot=(0, 0, 0), bevel=0.0):
+def box(name, loc, dims, mat, bone=None, rot=(0, 0, 0), bevel=0.0,
+        bevel_segments=3):
     bpy.ops.mesh.primitive_cube_add(location=loc, rotation=rot)
     obj = bpy.context.active_object
     obj.name = name
@@ -256,7 +368,7 @@ def box(name, loc, dims, mat, bone=None, rot=(0, 0, 0), bevel=0.0):
     if bevel > 0:
         mod = obj.modifiers.new("bevel", "BEVEL")
         mod.width = min(bevel, min(dims) * 0.45)
-        mod.segments = 3
+        mod.segments = bevel_segments
         bpy.context.view_layer.objects.active = obj
         bpy.ops.object.modifier_apply(modifier=mod.name)
     return _finish(obj, mat, bone, smooth=bevel > 0)
@@ -288,8 +400,10 @@ def sphere(name, loc, scale, mat, bone=None, rot=(0, 0, 0), segments=20):
     return _finish(obj, mat, bone)
 
 
-def torus(name, loc, major, minor, mat, bone=None, rot=(0, 0, 0)):
-    bpy.ops.mesh.primitive_torus_add(major_segments=24, minor_segments=10,
+def torus(name, loc, major, minor, mat, bone=None, rot=(0, 0, 0),
+          major_segments=24, minor_segments=10):
+    bpy.ops.mesh.primitive_torus_add(major_segments=major_segments,
+                                     minor_segments=minor_segments,
                                      major_radius=major, minor_radius=minor,
                                      location=loc, rotation=rot)
     obj = bpy.context.active_object
