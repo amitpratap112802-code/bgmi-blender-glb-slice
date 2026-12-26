@@ -190,7 +190,15 @@ export class BotManager {
     if (bot.state === "loot") {
       const d = dist2d(bot.pos.x, bot.pos.z, bot.moveTarget.x, bot.moveTarget.z);
       if (d < 4 || rng.chance(0.25)) {
-        if (rng.chance(0.65)) {
+        if (rng.chance(0.18) && this.world.showcase) {
+          // loot the enterable showcase building (indoor route gate)
+          const oy = this.world.showcase.oy;
+          const spots = [[-2.5, 0.15, -0.7], [-0.2, 0.15, 2.0], [1.55, 0.15, -1.6],
+            [-1.0, 3.15, 0.1], [1.3, 3.15, 2.6]];
+          const s = rng.pick(spots);
+          bot.moveTarget.set(14 + s[0], oy + s[1], 26 + s[2]);
+          bot.route = null;
+        } else if (rng.chance(0.65)) {
           const town = rng.pick(TOWNS);
           bot.moveTarget.set(
             town.x + rng.range(-town.radius, town.radius) * 0.8, 0,
@@ -278,7 +286,7 @@ export class BotManager {
           - dist2d(b.pos.x, b.pos.z, playerPos.x, playerPos.z));
       sorted.forEach((bot, i) => {
         const d = dist2d(bot.pos.x, bot.pos.z, playerPos.x, playerPos.z);
-        bot.char.setDetail(i < 4 && d < 42);
+        bot.char.setDetail(i < (this.world.quality === "HIGH" ? 2 : 1) && d < 42);
         bot.char.setVisible(d < 165);
       });
       for (const bot of this.bots) {
@@ -321,7 +329,42 @@ export class BotManager {
 
       let moveX = 0, moveZ = 0, moveSpeed = 0;
       let faceHeading = bot.heading;
-      if (bot.state === "heal") {
+      // Indoor gate: if the bot and its destination are on opposite
+      // sides of the showcase walls (or different floors), follow the
+      // authored waypoint route instead of pushing through walls.
+      const destPos = bot.state === "engage" && bot.target
+        ? (bot.target.kind === "player" ? playerPos : bot.target.ref.pos)
+        : bot.moveTarget;
+      const destY = destPos.y !== undefined && destPos.y > 0.5 ? destPos.y : bot.pos.y;
+      const botIn = this.world.insideShowcase(bot.pos.x, bot.pos.z, bot.pos.y);
+      const destIn = this.world.insideShowcase(destPos.x, destPos.z, destY);
+      const floorDiff = botIn && destIn && Math.abs(bot.pos.y - destY) > 1.8;
+      if ((botIn !== destIn || floorDiff) && bot.state !== "heal") {
+        if (!bot.route || !bot.route.length) {
+          bot.route = this.world.showcaseRoute(bot.pos,
+            { x: destPos.x, y: destY, z: destPos.z });
+        }
+      } else if (bot.route && bot.route.length && !botIn && !destIn) {
+        bot.route = null;
+      }
+      let routed = false;
+      if (bot.route && bot.route.length && bot.state !== "heal") {
+        const wp = bot.route[0];
+        const dx = wp.x - bot.pos.x, dz = wp.z - bot.pos.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < 0.7 && Math.abs((wp.y ?? bot.pos.y) - bot.pos.y) < 1.0) {
+          bot.route.shift();
+        } else {
+          moveX = dx / (dist || 1); moveZ = dz / (dist || 1);
+          moveSpeed = bot.speed * 0.95;
+          faceHeading = headingOf(dx, dz);
+          routed = true;
+        }
+        if (bot.state === "engage" && bot.target) this._shoot(bot, ctx, dt);
+      }
+      if (routed) {
+        // waypoint movement above already set moveX/moveZ/moveSpeed
+      } else if (bot.state === "heal") {
         bot.healTimer -= dt;
         if (bot.healTimer <= 0) {
           bot.medkits--;
@@ -381,7 +424,7 @@ export class BotManager {
         bot.pos.z += (moveZ / mLen) * moveSpeed * dt;
         this.world.resolveCollision(bot.pos, 0.42);
       }
-      bot.pos.y = heightAt(bot.pos.x, bot.pos.z);
+      bot.pos.y = this.world.groundHeightAt(bot.pos.x, bot.pos.z, bot.pos.y);
       bot.heading = angleLerp(bot.heading, faceHeading, clamp(dt * 7, 0, 1));
       bot.char.root.position.copy(bot.pos);
       bot.char.root.rotation.y = -bot.heading;

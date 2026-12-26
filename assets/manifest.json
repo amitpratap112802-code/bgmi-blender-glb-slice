@@ -1,1 +1,182 @@
-{"assets":[{"animations":["idle","walk","aim","reload"],"facing":"forward -Z in glTF space","fallback":"procedural capsule stand-in","joints":19,"kind":"skinned character","name":"hero","origin":"ground centre between feet","path":"assets/models/hero.glb"},{"animations":["idle","walk","aim","reload"],"facing":"forward -Z in glTF space","fallback":"procedural capsule stand-in","joints":19,"kind":"skinned character (shared skeleton with hero)","name":"bot","origin":"ground centre between feet","path":"assets/models/bot.glb"},{"attachBone":"hand.R","facing":"barrel -Z, sights +Y in glTF space; attach rotation (Math.PI/2, 0, 0)","fallback":"shown at stand-in position","kind":"weapon, ~1.15 m carbine","name":"rifle","origin":"pistol grip","path":"assets/models/rifle.glb"},{"attachBone":"hand.R","facing":"barrel -Z, sights +Y in glTF space; attach rotation (Math.PI/2, 0, 0)","fallback":"rifle.glb or procedural box gun","kind":"weapon, ~1.05 m assault rifle, tan furniture, red-dot sight","name":"weapon_ar","origin":"pistol grip","path":"assets/models/weapon_ar.glb"},{"attachBone":"hand.R","facing":"barrel -Z, sights +Y in glTF space; attach rotation (Math.PI/2, 0, 0)","fallback":"rifle.glb or procedural box gun","kind":"weapon, ~0.67 m SMG with suppressor","name":"weapon_smg","origin":"pistol grip","path":"assets/models/weapon_smg.glb"},{"attachBone":"hand.R","facing":"barrel -Z, sights +Y in glTF space; attach rotation (Math.PI/2, 0, 0)","fallback":"rifle.glb or procedural box gun","kind":"weapon, ~1.37 m bolt-action sniper, big scope, bipod","name":"weapon_sniper","origin":"pistol grip","path":"assets/models/weapon_sniper.glb"},{"attachBone":"hand.R","facing":"barrel -Z, sights +Y in glTF space; attach rotation (Math.PI/2, 0, 0)","fallback":"rifle.glb or procedural box gun","kind":"weapon, ~0.99 m pump shotgun, thick barrel","name":"weapon_shotgun","origin":"pistol grip","path":"assets/models/weapon_shotgun.glb"},{"facing":"door/front faces -Z in glTF space (authored front +Y in Blender)","fallback":"none (reported in HUD)","kind":"building variant A: modular 8 m x 6 m, 2 floors, shopfront + balcony","name":"building","origin":"ground centre","path":"assets/models/building.glb"},{"facing":"door/front faces +Z in glTF space","fallback":"procedural box house","kind":"building variant B: 1-storey house 7 m x 5.5 m, pitched terracotta roof, porch","name":"building_b","origin":"ground centre","path":"assets/models/building_b.glb"},{"facing":"door/front faces +Z in glTF space","fallback":"procedural box block","kind":"building variant C: 3-storey block 8 m x 7 m, flat roof, balconies","name":"building_c","origin":"ground centre","path":"assets/models/building_c.glb"},{"facing":"shutter/door front faces +Z in glTF space (dock extends further +Z)","fallback":"procedural box warehouse","kind":"building variant D: warehouse/shop 10 m x 7 m, flat roof, roller shutter, loading dock","name":"building_d","origin":"ground centre","path":"assets/models/building_d.glb"},{"facing":"forward -Z in glTF space","fallback":"procedural box buggy","kind":"drivable buggy, 3.67 m long incl. bumpers/spare (body ~3.2 m), 1.90 m wide, 1.75 m tall, roll cage, 2 seats","name":"buggy","nodes":"wheel_FL, wheel_FR, wheel_RL, wheel_RR are separate nodes with origins at hub centres; spin about local X. Front wheels at glTF z=-1.05, rear z=+1.05, left x=-0.78, right x=+0.78, hub height y=0.34","origin":"ground centre (wheel contact plane y=0)","path":"assets/models/buggy.glb"},{"facing":"radially symmetric, no facing","fallback":"procedural cone tree","kind":"prop, ~6.3 m tree, trunk + layered foliage","name":"tree","origin":"ground centre at trunk base","path":"assets/models/tree.glb"},{"facing":"no facing; random Y rotation suggested","fallback":"procedural icosahedron","kind":"prop, boulder ~2.3 m wide incl. small side rock","name":"rock","origin":"ground centre","path":"assets/models/rock.glb"},{"facing":"latch/stripe face +Z in glTF space","fallback":"procedural box","kind":"prop, loot crate 0.8 m","name":"crate","origin":"bottom centre","path":"assets/models/crate.glb"},{"facing":"latch/stripe face +Z in glTF space","fallback":"procedural box + cone canopy","kind":"prop, 1.3 m airdrop crate + parachute canopy above (total ~4.4 m tall)","name":"airdrop","origin":"crate bottom centre","path":"assets/models/airdrop.glb"},{"facing":"radially symmetric, no facing","fallback":"procedural cone canopy","kind":"prop, player parachute, canopy radius 2.6 m, rim 2.9 m above origin","name":"parachute","origin":"harness point below canopy (attach at character chest/shoulders)","path":"assets/models/parachute.glb"},{"facing":"nose/forward -Z in glTF space","fallback":"procedural box plane or skip intro","kind":"vehicle, twin-prop transport plane ~16.8 m long, ~19 m wingspan, drop intro","name":"plane","origin":"fuselage centre","path":"assets/models/plane.glb"}],"conventions":"glTF space is Y-up. Blender +Y exports to glTF -Z; Blender -Y exports to glTF +Z. Weapon attach rotation on hand.R is (Math.PI/2, 0, 0) for rifle and all weapon_* assets.","pipeline":"Blender 5.2.4 LTS, Python-scripted authoring (headless, rigid skinning for characters), glTF binary (GLB) export, original assets only","version":2}
+{
+ "assets": [
+  {
+   "animations": [
+    "idle",
+    "walk",
+    "aim",
+    "fire",
+    "reload"
+   ],
+   "facing": "forward -Z in glTF space",
+   "fallback": "procedural capsule stand-in",
+   "joints": 19,
+   "kind": "skinned character",
+   "name": "hero",
+   "origin": "ground centre between feet",
+   "path": "assets/models/hero.glb"
+  },
+  {
+   "animations": [
+    "idle",
+    "walk",
+    "aim",
+    "fire",
+    "reload"
+   ],
+   "facing": "forward -Z in glTF space",
+   "fallback": "procedural capsule stand-in",
+   "joints": 19,
+   "kind": "skinned character (shared skeleton with hero)",
+   "name": "bot",
+   "origin": "ground centre between feet",
+   "path": "assets/models/bot.glb"
+  },
+  {
+   "attachBone": "hand.R",
+   "facing": "barrel -Z, sights +Y in glTF space; attach rotation (Math.PI/2, 0, 0)",
+   "fallback": "shown at stand-in position",
+   "kind": "weapon, ~1.15 m carbine",
+   "name": "rifle",
+   "origin": "pistol grip",
+   "path": "assets/models/rifle.glb"
+  },
+  {
+   "attachBone": "hand.R",
+   "facing": "barrel -Z, sights +Y in glTF space; attach rotation (Math.PI/2, 0, 0)",
+   "fallback": "rifle.glb or procedural box gun",
+   "kind": "weapon, ~1.05 m assault rifle, tan furniture, red-dot sight",
+   "name": "weapon_ar",
+   "origin": "pistol grip",
+   "path": "assets/models/weapon_ar.glb"
+  },
+  {
+   "attachBone": "hand.R",
+   "facing": "barrel -Z, sights +Y in glTF space; attach rotation (Math.PI/2, 0, 0)",
+   "fallback": "rifle.glb or procedural box gun",
+   "kind": "weapon, ~0.67 m SMG with suppressor",
+   "name": "weapon_smg",
+   "origin": "pistol grip",
+   "path": "assets/models/weapon_smg.glb"
+  },
+  {
+   "attachBone": "hand.R",
+   "facing": "barrel -Z, sights +Y in glTF space; attach rotation (Math.PI/2, 0, 0)",
+   "fallback": "rifle.glb or procedural box gun",
+   "kind": "weapon, ~1.37 m bolt-action sniper, big scope, bipod",
+   "name": "weapon_sniper",
+   "origin": "pistol grip",
+   "path": "assets/models/weapon_sniper.glb"
+  },
+  {
+   "attachBone": "hand.R",
+   "facing": "barrel -Z, sights +Y in glTF space; attach rotation (Math.PI/2, 0, 0)",
+   "fallback": "rifle.glb or procedural box gun",
+   "kind": "weapon, ~0.99 m pump shotgun, thick barrel",
+   "name": "weapon_shotgun",
+   "origin": "pistol grip",
+   "path": "assets/models/weapon_shotgun.glb"
+  },
+  {
+   "facing": "door/front faces -Z in glTF space (authored front +Y in Blender)",
+   "fallback": "none (reported in HUD)",
+   "kind": "building variant A: modular 8 m x 6 m, 2 floors, shopfront + balcony",
+   "name": "building",
+   "origin": "ground centre",
+   "path": "assets/models/building.glb"
+  },
+  {
+   "facing": "door/front faces +Z in glTF space",
+   "fallback": "procedural box house",
+   "kind": "building variant B: 1-storey house 7 m x 5.5 m, pitched terracotta roof, porch",
+   "name": "building_b",
+   "origin": "ground centre",
+   "path": "assets/models/building_b.glb"
+  },
+  {
+   "facing": "door/front faces +Z in glTF space",
+   "fallback": "procedural box block",
+   "kind": "building variant C: 3-storey block 8 m x 7 m, flat roof, balconies",
+   "name": "building_c",
+   "origin": "ground centre",
+   "path": "assets/models/building_c.glb"
+  },
+  {
+   "facing": "shutter/door front faces +Z in glTF space (dock extends further +Z)",
+   "fallback": "procedural box warehouse",
+   "kind": "building variant D: warehouse/shop 10 m x 7 m, flat roof, roller shutter, loading dock",
+   "name": "building_d",
+   "origin": "ground centre",
+   "path": "assets/models/building_d.glb"
+  },
+  {
+   "facing": "forward -Z in glTF space",
+   "fallback": "procedural box buggy",
+   "kind": "drivable buggy, 3.67 m long incl. bumpers/spare (body ~3.2 m), 1.90 m wide, 1.75 m tall, roll cage, 2 seats",
+   "name": "buggy",
+   "nodes": "wheel_FL, wheel_FR, wheel_RL, wheel_RR are separate nodes with origins at hub centres; spin about local X. Front wheels at glTF z=-1.05, rear z=+1.05, left x=-0.78, right x=+0.78, hub height y=0.34",
+   "origin": "ground centre (wheel contact plane y=0)",
+   "path": "assets/models/buggy.glb"
+  },
+  {
+   "facing": "radially symmetric, no facing",
+   "fallback": "procedural cone tree",
+   "kind": "prop, ~6.3 m tree, trunk + layered foliage",
+   "name": "tree",
+   "origin": "ground centre at trunk base",
+   "path": "assets/models/tree.glb"
+  },
+  {
+   "facing": "no facing; random Y rotation suggested",
+   "fallback": "procedural icosahedron",
+   "kind": "prop, boulder ~2.3 m wide incl. small side rock",
+   "name": "rock",
+   "origin": "ground centre",
+   "path": "assets/models/rock.glb"
+  },
+  {
+   "facing": "latch/stripe face +Z in glTF space",
+   "fallback": "procedural box",
+   "kind": "prop, loot crate 0.8 m",
+   "name": "crate",
+   "origin": "bottom centre",
+   "path": "assets/models/crate.glb"
+  },
+  {
+   "facing": "latch/stripe face +Z in glTF space",
+   "fallback": "procedural box + cone canopy",
+   "kind": "prop, 1.3 m airdrop crate + parachute canopy above (total ~4.4 m tall)",
+   "name": "airdrop",
+   "origin": "crate bottom centre",
+   "path": "assets/models/airdrop.glb"
+  },
+  {
+   "facing": "radially symmetric, no facing",
+   "fallback": "procedural cone canopy",
+   "kind": "prop, player parachute, canopy radius 2.6 m, rim 2.9 m above origin",
+   "name": "parachute",
+   "origin": "harness point below canopy (attach at character chest/shoulders)",
+   "path": "assets/models/parachute.glb"
+  },
+  {
+   "facing": "nose/forward -Z in glTF space",
+   "fallback": "procedural box plane or skip intro",
+   "kind": "vehicle, twin-prop transport plane ~16.8 m long, ~19 m wingspan, drop intro",
+   "name": "plane",
+   "origin": "fuselage centre",
+   "path": "assets/models/plane.glb"
+  },
+  {
+   "name": "building_showcase",
+   "path": "assets/models/building_showcase.glb",
+   "kind": "enterable two-storey shop-house 10m x 8m, interior rooms/stairs/balcony, Pochinki showcase instance",
+   "origin": "ground centre of footprint; ground walk y=0.15, upper walk y=3.15",
+   "facing": "door/shopfront faces +Z in glTF space",
+   "fallback": "procedural box house (interior unavailable)",
+   "collision": "authored AABB walls/partition/furniture + stair ramp in src/world.js; reusable kit pattern for expansion"
+  }
+ ],
+ "conventions": "glTF space is Y-up. Blender +Y exports to glTF -Z; Blender -Y exports to glTF +Z. Weapon attach rotation on hand.R is (Math.PI/2, 0, 0) for rifle and all weapon_* assets.",
+ "pipeline": "Blender 5.2.4 LTS, Python-scripted authoring (headless, rigid skinning for characters), glTF binary (GLB) export, original assets only",
+ "version": 3
+}

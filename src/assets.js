@@ -13,6 +13,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 export const ASSET_FILES = [
   "hero", "bot", "rifle", "weapon_ar", "weapon_smg", "weapon_sniper",
   "weapon_shotgun", "building", "building_b", "building_c", "building_d",
+  "building_showcase",
   "buggy", "tree", "rock", "crate", "airdrop", "parachute", "plane",
 ];
 export const WEAPON_ASSET = {
@@ -325,6 +326,24 @@ export function cloneFull(name) {
   }
   const group = new THREE.Group();
   if (info && info.scale !== 1) group.scale.setScalar(info.scale);
+  group.add(inner);
+  return group;
+}
+
+// Raw clone with authored origin preserved (no centre normalisation).
+// Used by the enterable showcase building, whose colliders/loot are coded
+// against its authored local coordinates. Falls back to merged placeholder.
+export function cloneRaw(name) {
+  const gltf = templates.get(name);
+  if (!gltf) {
+    const group = new THREE.Group();
+    group.add(cloneMerged(name));
+    group.userData.fallback = true;
+    return group;
+  }
+  const inner = gltf.scene.clone(true);
+  inner.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  const group = new THREE.Group();
   group.add(inner);
   return group;
 }

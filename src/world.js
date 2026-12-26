@@ -5,7 +5,11 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { clamp, lerp, smoothstep, mulberry32, dist2d } from "./util.js";
-import { cloneFull, cloneMerged, instancedSource, assetSize, hasAsset } from "./assets.js";
+import { cloneFull, cloneMerged, cloneRaw, instancedSource, assetSize, hasAsset } from "./assets.js";
+
+// Enterable showcase building (Gate C): one instance in Pochinki, authored
+// local coords in tools/blender/building_showcase.py. Door faces +Z (south).
+export const SHOWCASE = { x: 14, z: 26, rotY: 0 };
 
 export const MAP_HALF = 220;
 export const TOWNS = [
@@ -60,6 +64,7 @@ export class World {
     this._buildTerrain();
     this._buildRoads();
     this._buildTowns();
+    this._buildShowcase();
     this._buildProps();
     this._buildZoneWall();
     this._buildClouds();
@@ -101,6 +106,12 @@ export class World {
   // Push a circle (pos.x/z, radius r) out of building AABBs and prop circles.
   resolveCollision(pos, r) {
     for (const c of this._collidersNear(pos.x, pos.z)) {
+      if (c.rayOnly) continue;
+      // Y-aware: a wall/floor only blocks bodies whose vertical span
+      // overlaps it (lets the player stand on the showcase upper floor
+      // above ground-floor furniture, and jump/land cleanly).
+      if (c.minY !== undefined && pos.y !== undefined
+        && (pos.y + 0.25 > c.maxY || pos.y + 1.6 < c.minY)) continue;
       if (c.minX !== undefined) {
         const nx = clamp(pos.x, c.minX, c.maxX);
         const nz = clamp(pos.z, c.minZ, c.maxZ);
@@ -388,6 +399,7 @@ export class World {
         const x = town.x + Math.cos(ang) * rad;
         const z = town.z + Math.sin(ang) * rad;
         if (Math.abs(x - town.x) < 7.5 || Math.abs(z - town.z) < 7.5) continue; // keep streets clear
+        if (dist2d(x, z, SHOWCASE.x, SHOWCASE.z) < 17) continue; // showcase plot reserved
         if (taken.some((p) => dist2d(x, z, p.x, p.z) < 15)) continue;
         taken.push({ x, z });
         const variant = BUILDING_VARIANTS[(placed + TOWNS.indexOf(town)) % 4];
@@ -424,6 +436,151 @@ export class World {
     }
   }
 
+  // ---- Gate C: enterable showcase building (one instance, Pochinki) ----
+  // Colliders/floors/loot are coded against the authored local layout in
+  // tools/blender/building_showcase.py (door +Z, ground walk y=0.15,
+  // upper walk y=3.15, stair ramp x 3.55..4.65). Existing AABB collision
+  // system extended with Y-awareness; Rapier not needed (documented).
+  _buildShowcase() {
+    const oy = heightAt(SHOWCASE.x, SHOWCASE.z) - 0.25;
+    this.showcase = { x: SHOWCASE.x, z: SHOWCASE.z, oy };
+    const group = new THREE.Group();
+    const full = cloneRaw("building_showcase");
+    const merged = cloneMerged("building_showcase", 0xe8dcc8);
+    merged.position.set(0, 0, 0.69); // merged geom is bbox-centred
+    merged.visible = false;
+    group.add(full, merged);
+    group.position.set(SHOWCASE.x, oy, SHOWCASE.z);
+    this.scene.add(group);
+    this.showcaseGroup = group;
+    this.buildings.push({ group, full, merged, x: SHOWCASE.x, z: SHOWCASE.z,
+      tier: "full", variant: "building_showcase" });
+    const add = (minX, maxX, minY, maxY, minZ, maxZ, rayOnly = false) => {
+      this._addCollider({
+        minX: SHOWCASE.x + minX, maxX: SHOWCASE.x + maxX,
+        minY: oy + minY, maxY: oy + maxY,
+        minZ: SHOWCASE.z + minZ, maxZ: SHOWCASE.z + maxZ, rayOnly,
+      });
+    };
+    // outer walls (front has door gap x -4..-2.8 y .15..2.45 and balcony
+    // door gap x -3.75..-2.65 y 3.15..5.45)
+    add(-5, -4, 0, 6.15, 3.75, 4);
+    add(-4, -3.75, 0, 6.15, 3.75, 4);
+    add(-3.75, -2.8, 2.45, 3.15, 3.75, 4); // lintel over front door
+    add(-2.8, -2.65, 0, 6.15, 3.75, 4);
+    add(-3.75, -2.65, 5.45, 6.15, 3.75, 4); // lintel over balcony door
+    add(-2.65, 5, 0, 6.15, 3.75, 4);
+    add(-5, 5, 0, 6.15, -4, -3.75); // back
+    add(-5, -4.75, 0, 6.15, -3.75, 3.75); // west
+    add(4.75, 5, 0, 6.15, -3.75, 3.75); // east
+    // partition x .25-.45, doorway gap z -1.6..-0.6 both floors + lintels
+    for (const [y0, y1, lintel] of [[0.15, 2.85, 2.35], [3.15, 5.85, 5.35]]) {
+      add(0.25, 0.45, y0, y1, -3.71, -1.6);
+      add(0.25, 0.45, y0, y1, -0.6, 3.71);
+      add(0.25, 0.45, lintel, y1, -1.6, -0.6);
+    }
+    // floors/ceiling as ray-only slabs (bullets/LOS blocked, bodies use
+    // groundHeightAt); upper slab excludes the stair opening
+    add(-4.75, 3.45, 2.85, 3.15, -3.75, 3.75, true);
+    add(3.45, 4.75, 2.85, 3.15, 1.6, 3.75, true);
+    add(-4.75, 4.75, 5.85, 6.15, -3.75, 3.75, true);
+    // stair handrail + opening guard rail + balcony rails
+    add(3.5, 3.65, 0.15, 4.05, -2.35, 2.9);
+    add(3.4, 3.5, 3.15, 4.05, -2.35, 1.6);
+    add(-4.85, -1.7, 3.15, 4.05, 5.03, 5.15);
+    add(-4.85, -4.73, 3.15, 4.05, 3.95, 5.15);
+    add(-1.82, -1.7, 3.15, 4.05, 3.95, 5.15);
+    // furniture cover AABBs (authored layout)
+    const furniture = [
+      [-0.62, 0.2, 0.15, 1.2, 0.12, 2.68], [-4.71, -4.31, 0.15, 2.15, -2.5, 0.5],
+      [-3.2, -1.8, 0.15, 0.92, -1.2, -0.2], [-1.6, -0.8, 0.15, 1.59, 2.75, 3.55],
+      [-2.85, -2.45, 0.15, 0.62, 1.15, 1.55],
+      [0.7, 3.2, 0.15, 2.15, -3.68, -3.28], [0.6, 2.3, 0.15, 1.02, -2.7, -2.0],
+      [0.75, 2.42, 0.15, 0.95, 2.75, 3.55], [0.85, 1.49, 0.15, 0.79, 2.01, 2.65],
+      [2.55, 3.15, 0.15, 1.05, -3.55, -2.95],
+      [-4.6, -2.6, 3.15, 4.1, -3.62, -2.2], [-4.6, -2.4, 3.15, 4.0, 2.8, 3.62],
+      [-1.6, -0.4, 3.15, 3.92, -0.4, 0.6], [-0.45, 0.18, 3.15, 5.25, -3.62, -2.4],
+      [-4.55, -3.91, 3.15, 3.79, -1.79, -1.15],
+      [0.7, 2.7, 3.15, 4.1, -3.62, -2.5], [0.6, 2.0, 3.15, 3.92, 3.0, 3.62],
+      [2.6, 3.3, 3.15, 4.39, 2.85, 3.55], [0.55, 0.95, 3.15, 5.05, -0.5, 1.5],
+      [-2.35, -1.8, 3.15, 3.7, 4.4, 4.95],
+    ];
+    for (const f of furniture) add(...f);
+    this.buildingSpots.push({
+      x: SHOWCASE.x, z: SHOWCASE.z, w: 10.4, d: 9.8, rotY: 0,
+      town: "Pochinki", showcase: true,
+    });
+  }
+
+  // Walkable surface height: terrain, or showcase floors/stair ramp/
+  // porch/balcony when inside its footprint. Picks the highest surface
+  // at or below currentY + step tolerance so stairs/floors are climbable
+  // and the stair opening can be fallen through.
+  groundHeightAt(x, z, currentY = null) {
+    const terrain = heightAt(x, z);
+    if (!this.showcase) return terrain;
+    const lx = x - SHOWCASE.x, lz = z - SHOWCASE.z;
+    if (Math.abs(lx) > 5.6 || lz < -4.6 || lz > 6.0) return terrain;
+    const oy = this.showcase.oy;
+    const cand = [];
+    if (lx >= -4.85 && lx <= 0.45 && lz >= 3.95 && lz <= 5.25) cand.push(oy + 0.15); // porch
+    if (lx >= -4.05 && lx <= -2.75 && lz > 5.25 && lz <= 5.58) cand.push(oy + 0.075); // step
+    if (Math.abs(lx) <= 4.75 && Math.abs(lz) <= 3.75) {
+      cand.push(oy + 0.15); // ground floor
+      const inOpening = lx > 3.45 && lz < 1.6 && lz > -2.35;
+      if (!inOpening) cand.push(oy + 3.15); // upper floor + stair-top landing
+      if (lx >= 3.5 && lx <= 4.7 && lz >= -3.75 && lz <= 2.95) {
+        cand.push(oy + 0.15 + clamp((2.9 - lz) / 5.53, 0, 1) * 3.0); // stair ramp
+      }
+    }
+    if (lx >= -4.85 && lx <= -1.7 && lz >= 3.95 && lz <= 5.15) cand.push(oy + 3.15); // balcony
+    if (!cand.length) return terrain;
+    const limit = (currentY === null ? terrain : currentY) + 0.6;
+    const ok = cand.filter((y) => y <= limit);
+    return ok.length ? Math.max(...ok, terrain) : terrain;
+  }
+
+  insideShowcase(x, z, y = null) {
+    const lx = x - SHOWCASE.x, lz = z - SHOWCASE.z;
+    if (Math.abs(lx) > 4.75 || Math.abs(lz) > 3.75) return false;
+    if (y !== null && this.showcase && y > this.showcase.oy + 6.3) return false;
+    return true;
+  }
+
+  // Waypoint route into/through/out of the showcase building for bots.
+  // Points are world coords; route goes door -> shop -> partition door ->
+  // storage corridor -> stair foot -> top -> upper rooms (and reverse).
+  showcaseRoute(from, to) {
+    const oy = this.showcase ? this.showcase.oy : heightAt(SHOWCASE.x, SHOWCASE.z);
+    const P = (lx, ly, lz) => ({
+      x: SHOWCASE.x + lx, y: oy + ly, z: SHOWCASE.z + lz,
+    });
+    // Canonical zone chain; route is the slice between the two zones.
+    const zones = ["outside", "groundWest", "groundEast", "upperEast", "upperWest"];
+    const legs = [
+      [P(-3.4, 0.15, 6.4), P(-3.4, 0.15, 4.6), P(-3.4, 0.15, 2.6)],
+      [P(-1.2, 0.15, -1.1), P(0.35, 0.15, -1.1), P(1.6, 0.15, -1.1)],
+      [P(2.95, 0.15, 1.6), P(2.95, 0.15, 3.45), P(4.1, 0.15, 3.45), P(4.1, 1.65, 0.1),
+       P(4.1, 3.15, -2.9), P(2.9, 3.15, -3.0)],
+      [P(1.6, 3.15, -1.1), P(0.35, 3.15, -1.1), P(-1.2, 3.15, -1.1)],
+    ];
+    const zoneOf = (pos) => {
+      if (!this.insideShowcase(pos.x, pos.z, pos.y)) return 0;
+      const upper = pos.y > oy + 2.2;
+      const west = pos.x < SHOWCASE.x + 0.35;
+      return upper ? (west ? 4 : 3) : (west ? 1 : 2);
+    };
+    const a = zoneOf(from), b = zoneOf(to);
+    let route = [];
+    if (a < b) {
+      for (let i = a; i < b; i++) route.push(...legs[i]);
+    } else if (a > b) {
+      for (let i = a - 1; i >= b; i--) route.push(...[...legs[i]].reverse());
+    }
+    route.push({ x: to.x, y: to.y, z: to.z });
+    return route;
+  }
+
   _scatter(rng, count, { minTownDist = 0, roadClear = 5 } = {}) {
     const points = [];
     let guard = 0;
@@ -434,6 +591,7 @@ export class World {
       if (heightAt(x, z) < 0.25) continue;
       if (dist2d(x, z, POND.x, POND.z) < POND.r * 0.8) continue;
       if (TOWNS.some((t) => dist2d(x, z, t.x, t.z) < minTownDist)) continue;
+      if (Math.abs(x - SHOWCASE.x) < 9 && Math.abs(z - SHOWCASE.z) < 9) continue;
       if (this._distToRoad(x, z) < roadClear) continue;
       points.push({ x, z });
     }
@@ -622,6 +780,7 @@ export class World {
       });
     };
     for (const b of this.buildingSpots) {
+      if (b.showcase) continue; // interior loot below instead
       const count = rng.int(2, 3);
       for (let i = 0; i < count; i++) {
         const side = rng.int(0, 3);
@@ -632,6 +791,32 @@ export class World {
         else if (side === 2) { x = b.x + b.w / 2 + 1.6; z = b.z + along * b.d; }
         else { x = b.x - b.w / 2 - 1.6; z = b.z + along * b.d; }
         addItem(x, z);
+      }
+    }
+    // Showcase interior loot on real surfaces (authored local spots)
+    if (this.showcase) {
+      const oy = this.showcase.oy;
+      const spots = [
+        [-0.2, 1.22, 2.48, { type: "weapon", subtype: "ar" }],
+        [-2.5, 0.94, -0.7, { type: "ammo", amount: 40 }],
+        [-1.2, 1.61, 3.15, { type: "medkit" }],
+        [1.55, 1.04, -2.35, { type: "weapon", subtype: "shotgun" }],
+        [3.0, 0.17, 3.15, { type: "grenade", amount: 2 }],
+        [-1.0, 3.94, 0.1, { type: "weapon", subtype: "sniper" }],
+        [1.3, 3.94, 3.2, { type: "ammo", amount: 30 }],
+        [-3.6, 3.17, 4.6, { type: "drink" }],
+        [-3.6, 3.74, -2.75, { type: "medkit" }],
+        [2.95, 4.41, 3.2, { type: "weapon", subtype: "smg" }],
+      ];
+      for (const [lx, ly, lz, forced] of spots) {
+        const x = SHOWCASE.x + lx, z = SHOWCASE.z + lz;
+        this.loot.push({
+          id: this.loot.length, x, z, y: oy + ly,
+          type: forced.type, subtype: forced.subtype || null,
+          amount: forced.amount || 1, taken: false,
+          label: lootLabel(forced.type, forced.subtype, forced.amount || 1),
+          interior: true,
+        });
       }
     }
     for (const t of TOWNS) {
@@ -722,10 +907,11 @@ export class World {
     item.taken = true;
     this._refreshLootVisuals(this._lootFocus || item);
   }
-  nearestLoot(x, z, maxDist) {
+  nearestLoot(x, z, maxDist, y = null) {
     let best = null, bestD = maxDist;
     for (const item of this.loot) {
       if (item.taken) continue;
+      if (y !== null && Math.abs(item.y - y) > 2.2) continue; // other floor
       const d = dist2d(x, z, item.x, item.z);
       if (d < bestD) { bestD = d; best = item; }
     }
@@ -749,8 +935,8 @@ export class World {
     this._tierTimer -= dt;
     if (this._tierTimer <= 0) {
       this._tierTimer = 0.4;
-      const fullDist = this.quality === "HIGH" ? 52 : 34;
-      const hideDist = this.quality === "HIGH" ? 260 : 200;
+      const fullDist = this.quality === "HIGH" ? 40 : 26;
+      const hideDist = this.quality === "HIGH" ? 240 : 150;
       for (const b of this.buildings) {
         const d = dist2d(focusPos.x, focusPos.z, b.x, b.z);
         const tier = d < fullDist ? "full" : d < hideDist ? "merged" : "hidden";

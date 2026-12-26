@@ -578,7 +578,37 @@ function startMatch() {
   airdropSchedule = [70, 235];
   audio.engineStop();
 
-  if (TEST === "ground" || TEST === "fight") {
+  if (TEST === "interior" || TEST === "ads" || TEST === "botgate") {
+    phase = "play";
+    giveWeapon("ar");
+    player.ammo.ar = 120;
+    player.grenades = 2;
+    player.medkits = 2;
+    player.drop.active = false;
+    chuteMesh.visible = false;
+    const oy = world.showcase.oy;
+    if (TEST === "interior") {
+      // inside the showcase shop, facing the partition doorway
+      player.pos.set(14 - 2.6, oy + 0.15, 26 + 2.4);
+      player.heading = 0.5;
+    } else if (TEST === "ads") {
+      player.pos.set(10.6, 0, 34);
+      player.pos.y = world.groundHeightAt(player.pos.x, player.pos.z, 99);
+      player.heading = headingOf(14 - 3.4 - player.pos.x, 26 - player.pos.z);
+      input.adsHeld = true;
+    } else {
+      // bot gate: player upstairs, one bot outside must route in and up
+      player.pos.set(14 - 2.2, oy + 3.15, 26 - 0.5);
+      player.heading = Math.PI;
+      const bot = botManager.bots[0];
+      bot.pos.set(14 - 3.4, 0, 26 + 9);
+      bot.pos.y = world.groundHeightAt(bot.pos.x, bot.pos.z, 99);
+      bot.state = "engage";
+      bot.target = { kind: "player" };
+      bot.route = null;
+    }
+    hud.banner(`Test spawn — ${TEST}`, 2000);
+  } else if (TEST === "ground" || TEST === "fight") {
     phase = "play";
     player.pos.set(6, 0, 52);
     player.pos.y = heightAt(player.pos.x, player.pos.z);
@@ -804,6 +834,11 @@ function shoot() {
   weapon.mag--;
   player.fireTimer = 60 / def.rpm;
   player.animTimer = 0.35;
+  // Gate B: authored fire/recoil clip, one-shot over aim pose
+  if (player.char.actions && player.char.actions.fire) {
+    playAnim(player.char, "fire", { once: true, restart: true, fade: 0.05,
+      speed: clamp(def.rpm / 240, 1, 3.2) });
+  }
   const spreadDeg = (player.ads ? def.spreadAds : def.spreadHip)
     * (player.speed > 3 ? 1.5 : 1) * (!player.grounded ? 1.8 : 1);
   const baseDir = new THREE.Vector3(
@@ -965,7 +1000,7 @@ function computeInteract() {
   interactTarget = null;
   if (phase !== "play" || !player.alive) return null;
   if (player.inVehicle) return { kind: "exit" };
-  const loot = world.nearestLoot(player.pos.x, player.pos.z, 2.7);
+  const loot = world.nearestLoot(player.pos.x, player.pos.z, 2.7, player.pos.y);
   let buggy = null, buggyD = 4.2;
   for (const b of buggies) {
     const d = dist2d(player.pos.x, player.pos.z, b.pos.x, b.pos.z);
@@ -1210,7 +1245,7 @@ function updatePlayer(dt) {
   world.resolveCollision(player.pos, 0.42);
   player.speed = Math.hypot(player.moveVel.x, player.moveVel.z);
 
-  const ground = heightAt(player.pos.x, player.pos.z);
+  const ground = world.groundHeightAt(player.pos.x, player.pos.z, player.pos.y);
   if (!player.grounded || player.pos.y > ground + 0.02) {
     player.velY -= 14.5 * dt;
     player.pos.y += player.velY * dt;
@@ -1271,7 +1306,9 @@ function updatePlayer(dt) {
   else if ((player.ads || player.animTimer > 0) && currentWeapon() && !moving) wantAnim = "aim";
   else if (moving) wantAnim = "walk";
   else if (player.animTimer > 0 && currentWeapon()) wantAnim = "aim";
-  if (player.char.currentName !== wantAnim && wantAnim !== "reload") {
+  const firing = player.char.currentName === "fire" && player.char.current
+    && player.char.current.isRunning() && player.fireTimer > -0.12;
+  if (!firing && player.char.currentName !== wantAnim && wantAnim !== "reload") {
     playAnim(player.char, wantAnim);
   } else if (wantAnim === "walk" && player.char.current) {
     player.char.current.timeScale = clamp(player.speed / 4.4, 0.55, 1.75);
@@ -1699,6 +1736,9 @@ window.__game = {
   player, settings, stats: {},
   startMatch, backToLobby,
   botsAlive: () => (botManager ? botManager.aliveCount : -1),
+  get world() { return world; },
+  get bots() { return botManager ? botManager.bots : []; },
+  endMatch, giveWeapon,
   missing: () => missingAssets(),
 };
 requestAnimationFrame(animate);

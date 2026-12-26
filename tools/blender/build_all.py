@@ -15,6 +15,7 @@ from character import add_actions, build_character  # noqa: E402
 from rifle import build_rifle  # noqa: E402
 from building import build_building  # noqa: E402
 from buildings import build_building_b, build_building_c, build_building_d  # noqa: E402
+from building_showcase import build_showcase as build_building_showcase  # noqa: E402
 from weapons import (build_weapon_ar, build_weapon_shotgun,  # noqa: E402
                      build_weapon_smg, build_weapon_sniper)
 from vehicles import build_buggy, build_plane  # noqa: E402
@@ -28,6 +29,7 @@ STATIC_ASSETS = [
     ("building_b.glb", build_building_b),
     ("building_c.glb", build_building_c),
     ("building_d.glb", build_building_d),
+    ("building_showcase.glb", build_building_showcase),
     ("weapon_ar.glb", build_weapon_ar),
     ("weapon_smg.glb", build_weapon_smg),
     ("weapon_sniper.glb", build_weapon_sniper),
