@@ -14,6 +14,32 @@ from common import MODELS_DIR, clean_scene, export_glb  # noqa: E402
 from character import add_actions, build_character  # noqa: E402
 from rifle import build_rifle  # noqa: E402
 from building import build_building  # noqa: E402
+from buildings import build_building_b, build_building_c, build_building_d  # noqa: E402
+from weapons import (build_weapon_ar, build_weapon_shotgun,  # noqa: E402
+                     build_weapon_smg, build_weapon_sniper)
+from vehicles import build_buggy, build_plane  # noqa: E402
+from props import (build_airdrop, build_crate, build_parachute,  # noqa: E402
+                   build_rock, build_tree)
+
+# (filename, builder) for every static asset; characters handled below
+STATIC_ASSETS = [
+    ("rifle.glb", build_rifle),
+    ("building.glb", build_building),
+    ("building_b.glb", build_building_b),
+    ("building_c.glb", build_building_c),
+    ("building_d.glb", build_building_d),
+    ("weapon_ar.glb", build_weapon_ar),
+    ("weapon_smg.glb", build_weapon_smg),
+    ("weapon_sniper.glb", build_weapon_sniper),
+    ("weapon_shotgun.glb", build_weapon_shotgun),
+    ("buggy.glb", build_buggy),
+    ("tree.glb", build_tree),
+    ("rock.glb", build_rock),
+    ("crate.glb", build_crate),
+    ("airdrop.glb", build_airdrop),
+    ("parachute.glb", build_parachute),
+    ("plane.glb", build_plane),
+]
 
 
 def main():
@@ -34,13 +60,10 @@ def main():
     add_actions(arm)
     export_glb(os.path.join(out_dir, "bot.glb"))
 
-    clean_scene()
-    build_rifle()
-    export_glb(os.path.join(out_dir, "rifle.glb"))
-
-    clean_scene()
-    build_building()
-    export_glb(os.path.join(out_dir, "building.glb"))
+    for filename, builder in STATIC_ASSETS:
+        clean_scene()
+        builder()
+        export_glb(os.path.join(out_dir, filename))
 
     print("BUILD_ALL_DONE", out_dir)
 

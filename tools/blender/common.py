@@ -308,6 +308,32 @@ def join_parts(parts, name):
     return joined
 
 
+def origin_to_zero(obj):
+    """Shift mesh data so the object origin sits at world (0,0,0),
+    preserving world-space geometry. Assumes no object rotation/scale
+    (true for joined parts whose active part was unrotated)."""
+    offset = Vector(obj.location)
+    if offset.length > 0:
+        obj.data.transform(__import__("mathutils").Matrix.Translation(offset))
+        obj.location = (0, 0, 0)
+    return obj
+
+
+def custom_mesh(name, verts, faces, mat, smooth=True):
+    """Mesh from explicit verts/faces (roof prisms, parachute canopies)."""
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata(verts, [], faces)
+    mesh.update()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    # simple planar UVs so textured materials still shade sanely
+    uv = mesh.uv_layers.new(name="UVMap")
+    for loop in mesh.loops:
+        v = mesh.vertices[loop.vertex_index].co
+        uv.data[loop.index].uv = (v.x * 0.25, (v.y + v.z) * 0.25)
+    return _finish(obj, mat, smooth=smooth)
+
+
 def export_glb(filepath):
     os.makedirs(os.path.dirname(filepath), exist_ok=True)
     bpy.ops.export_scene.gltf(
