@@ -108,3 +108,81 @@ screen and asset fallback, inside the download/draw-call/triangle budgets.
 It remains stylized scripted-Blender art, not photoreal and not
 hand-modelled. Ready to push pending a real-GPU frame-time check and
 Amit's Windows run, which only his machine can prove.
+
+---
+
+# Realism Vertical Slice — Acceptance Evidence (26 Dec 2026)
+
+GPT two-tab exchange (`GPT-EXCHANGE-ISLAND-ROYALE.md` in the workspace
+prototype notes): exactly three gated deliverables — improved hero,
+aligned AR interaction, one enterable building. Rigify **not used**
+(headless reliability unproven; would break the exact 19-joint skeleton
+bots/weapons/clips depend on). Rapier **not used** (existing AABB system
+extended with Y-awareness + floor/stair ground height; proven sufficient
+below). KTX2/Meshopt **not used** (payload already inside budget; no
+Pages decoder proof, per GPT critique).
+
+## Gate A — hero (before → after)
+| Asset | Before | After |
+| --- | --- | --- |
+| hero.glb | 1,196,476 B, 20,488 tris, 12 mats | 1,508,460 B, 19,472 tris, 16 mats, 19 joints, idle/walk/aim/**fire**/reload |
+| bot.glb | 1,151,632 B, 19,588 tris, 11 mats | 1,418,556 B, 18,392 tris, 15 mats, same skeleton/clips |
+
+Joint names/hierarchy/rest pose verified identical to pre-change GLBs.
+Proportions, face/helmet, layered carrier/gear, fabric-vs-polymer-vs-
+rubber-vs-metal material separation (weave normal + roughness maps).
+Evidence: `hero-old-samecam.png` vs `hero-new-samecam.png` (same Blender
+Cycles camera/light, aim clip), `hero-new-aim.png`, `hero-new-closeup.png`.
+Face remains stylized/cartoonish at close-up; fingers are grooved mittens.
+
+## Gate B — AR interaction
+weapon_ar.glb 108,820 B/3,684 tris → 292,700 B/5,000 tris, detailed
+controls/handguard/stock/optic. Aim pose FK-tuned to the game attach
+transform: barrel yaw −1.3°/pitch +1.5° (was ~33° off body-forward),
+stock butt at shoulder, support palm 0.04 m from rear-handguard underside
+point (0, −0.012, −0.240); foregrip centre (0, −0.045, −0.318), stock
+butt (0, 0.032, 0.452), sight line y=0.175 (glTF local, grip origin).
+New 0.375 s fire/recoil clip wired into `shoot()` as one-shot over aim;
+reload left palm ~0.18 m from magazine base at seat key. All 4 weapons
+keep the same attach convention. Residual: sight line ~0.12 m below eye
+height in pose; left palm on rear handguard, not foregrip.
+
+## Gate C — enterable showcase building
+building_showcase.glb: 808,496 B, 14,894 tris, 26 materials, placed in
+Pochinki (14, 26), door +Z. Two floors, partition rooms, stairs, balcony,
+furniture cover, 10 interior loot spots on authored surfaces. Colliders:
+authored wall/partition/furniture AABBs with door gaps, ray-only floor/
+ceiling slabs, stair-ramp ground height, Y-aware collision resolution.
+Node logic QA (real `src/world.js`, stubbed canvas): player route
+outside → door → shop → partition door → stairs → upper floor PASS
+(y = upper walk 3.15 local), wall-block PASS (stopped at partition),
+exit route PASS, interior loot nearest-per-floor PASS (sniper upstairs /
+ammo downstairs at same XZ), door ray passes through doorway (11.75 m)
+vs wall ray blocked (4.0 m). **Bot gate PASS** in the same simulation:
+bot outside → entered → upstairs → reached player position upstairs;
+in-game bots also route via `showcaseRoute` when engaging/looting across
+the walls and occasionally target interior loot. Screenshots:
+`showcase-exterior.png`, `showcase-interior.png`, `showcase-stair.png`
+(Blender Cycles from the exported GLB).
+
+## Budgets
+- 19 GLBs: **6,422,988 B (6.13 MiB), 107,898 tris**, `VALIDATE_OK`
+  (before: 18 GLBs, 4.63 MiB, 93,900 tris). New slice assets ≤ 5 MiB ✓.
+- Initial playable payload (index + src incl. vendored Three.js + GLBs)
+  ≈ 7.74 MiB ≤ 8 MiB ✓ (texture PNGs are authoring sources, embedded in
+  GLBs, not fetched at runtime).
+- Draw calls / visible triangles / frame p50-p95: **NOT TESTED in a
+  browser this pass** — headless Chromium download required an approval
+  that timed out and was not retried. Mitigations applied instead:
+  showcase merged-LOD beyond 40 m (HIGH) / 26 m (LOW), building hide
+  distance 240/150 m, full-detail bots nearest 2 (HIGH) / 1 (LOW).
+  Previous fight scene measured ~100–124 calls, ~0.77–1.12M tris
+  (software GL); hero/bot triangle counts went *down*, showcase adds
+  ~11k tris over the building it replaces. Re-measure on the live link /
+  real GPU before claiming the ≤125-call / ≤1.2M / LOW ≤100-call /
+  ≤800K budgets.
+- Fallback: `?break=1` code path unchanged; browser re-check NOT TESTED
+  this pass (same reason). Fresh-copy serve check: see commit report.
+- Full match to end screen, mobile device, real-GPU FPS, audible audio:
+  NOT TESTED. Scripted end-screen hook exists (`__game.endMatch`) but was
+  not browser-exercised this pass.

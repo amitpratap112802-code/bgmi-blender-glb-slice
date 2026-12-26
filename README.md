@@ -13,6 +13,8 @@ opponents are local AI bots.
 
 ![Lobby](docs/screenshots/game-lobby.png)
 ![Gameplay in Pochinki](docs/screenshots/game-fight.png)
+![Improved hero, aim pose](docs/screenshots/hero-new-aim.png)
+![Showcase building interior](docs/screenshots/showcase-interior.png)
 
 ## Honest authoring label
 
@@ -21,7 +23,7 @@ opponents are local AI bots.
 - Characters are bevelled/tapered primitives with smooth-by-angle shading,
   **rigid skinning** (each part weighted 1.0 to one bone; joint spheres cover
   the seams), procedural PBR textures, and keyframed pose-bone animation
-  (idle / walk / aim / reload on a shared 19-joint skeleton).
+  (idle / walk / aim / fire / reload on a shared 19-joint skeleton).
 - This is stylized, not photoreal, and not hand-modelled production topology.
   Far buildings/bots use merged vertex-colour LODs of the same GLB geometry
   to hold the draw-call budget — a disclosed performance trade.
@@ -33,10 +35,12 @@ opponents are local AI bots.
 - **Drop:** freefall, then parachute (auto-deploy below 42 m, Space to deploy
   early), steer with WASD, altitude/speed HUD, landing banner by town.
 - **Island (~440 m):** terrain, sea and pond, road network, five towns —
-  Pochinki, Georgopol, School, Military Base, Rozhok — 44 buildings from
-  four modular GLB variants, instanced trees/rocks/bushes, clouds. Buildings
-  are solid AABB colliders; loot spawns around and at doorsteps (no
-  interiors).
+  Pochinki, Georgopol, School, Military Base, Rozhok — 43 solid buildings
+  from four modular GLB variants plus one **enterable showcase shop-house
+  in Pochinki** (two floors, distinct rooms, stairs, balcony, furniture
+  cover, interior loot on real surfaces; bots route through its door and
+  stairs), instanced trees/rocks/bushes, clouds. Other buildings are solid
+  AABB colliders with loot around and at doorsteps.
 - **Player:** over-shoulder camera with collision, pointer-lock look, WASD,
   sprint + stamina, jump, crouch, ADS (sniper scope overlay), hitscan fire
   with spread/headshots/tracers/muzzle effects, reload animation, health +
