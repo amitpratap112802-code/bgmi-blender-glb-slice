@@ -175,7 +175,8 @@ for (const inst of insts) {
   const reachedTop = simIn.pos.y > topFloorY - 0.8;
   // occlusion matrix in local space, transformed
   const P = (x, y, z) => localToWorld(inst, x, y, z);
-  const wallBlocked = !los(P(-a.w / 2 + 1.2, 1.5, 0), P(a.w / 2 - 1.2, 1.5, a.partitionGapZ + 2.2));
+  const zTest = clamp(a.partitionGapZ + (a.partitionGapZ > 0 ? -2.2 : 2.2), -a.d / 2 + 0.8, a.d / 2 - 0.8);
+  const wallBlocked = !los(P(-a.w / 2 + 1.2, 1.5, zTest), P(a.w / 2 - 1.2, 1.5, zTest));
   const doorPasses = los(P(a.door.x, 1.5, a.d / 2 + 3), P(a.door.x, 1.5, a.d / 2 - 2));
   const win = a.frontOpenings.find((o) => o.kind === "window") || a.frontOpenings[0];
   const windowPasses = los(P(win.x, (win.sill + win.top) / 2, a.d / 2 + 3),
@@ -183,12 +184,12 @@ for (const inst of insts) {
   const floorBlocked = a.floors.length > 1 || a.mezzanine
     ? !los(P(-1.5, 1.2, a.mezzanine ? -2.4 : 0.5), P(-1.5, (a.mezzanine ? a.mezzanine.y : a.floors[1]) + 1.4, a.mezzanine ? -2.4 : 0.5))
     : !los(P(-1.5, 1.2, 0.5), P(-1.5, a.height + 2, 0.5));
-  const partitionBlocked = !los(P(a.partitionX - 1.6, 1.5, a.partitionGapZ + 2.0),
-    P(a.partitionX + 1.6, 1.5, a.partitionGapZ + 2.0));
+  const partitionBlocked = !los(P(a.partitionX - 1.6, 1.5, zTest),
+    P(a.partitionX + 1.6, 1.5, zTest));
   const partitionDoorPasses = los(P(a.partitionX - 1.6, 1.5, a.partitionGapZ),
     P(a.partitionX + 1.6, 1.5, a.partitionGapZ));
   // camera: anchor inside near front wall, desired behind wall -> shortened
-  const camX = { building: 0.1, building_b: 1.0, building_c: 1.25, building_d: 0.6 }[inst.variant];
+  const camX = { building: -2.0, building_b: 1.0, building_c: 1.25, building_d: 0.6 }[inst.variant];
   const anchor = P(camX, 1.6, a.d / 2 - 1.2);
   const desired = P(camX, 1.9, a.d / 2 + 3.2);
   const cdx = desired.x - anchor.x, cdy = desired.y - anchor.y, cdz = desired.z - anchor.z;

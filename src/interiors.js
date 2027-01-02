@@ -15,24 +15,28 @@ import { clamp, mulberry32 } from "./util.js";
 
 export const ARCHETYPES = {
   building: {
+    // GLB front faces -Z; JS local front is +Z, so this archetype is
+    // the exact mirror (x,z) of the authored GLB layout: door west,
+    // shop east, stair lane west rising back->front.
     label: "2-storey shop-house", w: 8, d: 6, height: 6, floors: [0, 3],
-    door: { x: 1.15, w: 1.2, h: 2.45 },
+    door: { x: -1.15, w: 1.1, h: 2.42 },
     frontOpenings: [
-      { x: -1.9, w: 3.0, sill: 0.5, top: 2.56, kind: "shop" },
-      { x: 2.9, w: 1.2, sill: 0.9, top: 2.54, kind: "window" },
+      { x: 1.9, w: 3.0, sill: 0.5, top: 2.56, kind: "shop" },
+      { x: -2.9, w: 1.2, sill: 0.9, top: 2.54, kind: "window" },
       { x: -2.3, w: 1.2, sill: 3.9, top: 5.4, kind: "window" },
-      { x: 0, w: 1.2, sill: 3.35, top: 5.45, kind: "balcony" },
+      { x: 0, w: 1.2, sill: 3.12, top: 5.4, kind: "balcony" },
       { x: 2.3, w: 1.2, sill: 3.9, top: 5.4, kind: "window" },
     ],
     backOpenings: [
-      { x: -2.2, w: 1.2, sill: 1.0, top: 2.4 }, { x: 2.2, w: 1.2, sill: 1.0, top: 2.4 },
-      { x: -2.2, w: 1.2, sill: 4.0, top: 5.4 }, { x: 2.2, w: 1.2, sill: 4.0, top: 5.4 },
+      { x: 2.2, w: 1.2, sill: 1.1, top: 2.4 },
+      { x: 2.2, w: 1.2, sill: 4.1, top: 5.4 }, { x: -1.6, w: 1.2, sill: 4.1, top: 5.4 },
     ],
     sideOpenings: [
       { z: -0.8, w: 1.1, sill: 1.15, top: 2.45 }, { z: -0.8, w: 1.1, sill: 4.0, top: 5.3 },
     ],
-    partitionX: 0.35, partitionGapZ: -1.1,
-    stairs: [{ floor: 0, x0: 2.65, x1: 3.75, zBottom: 1.9, zTop: -2.3, rise: 3 }],
+    partitionX: -0.35, partitionGapZ: 1.1,
+    partitionZ: [[-2.75, 2.75], [-2.75, 2.05]],
+    stairs: [{ floor: 0, x0: -3.75, x1: -2.65, zBottom: -1.9, zTop: 2.3, rise: 3 }],
   },
   building_b: {
     label: "1-storey house", w: 7, d: 5.5, height: 3.1, floors: [0],
@@ -42,10 +46,10 @@ export const ARCHETYPES = {
       { x: 2.1, w: 1.3, sill: 1.0, top: 2.4, kind: "window" },
     ],
     backOpenings: [
-      { x: -1.8, w: 1.2, sill: 1.0, top: 2.35 }, { x: 1.8, w: 1.2, sill: 1.0, top: 2.35 },
+      { x: -2.0, w: 1.2, sill: 1.05, top: 2.35 }, { x: 1.9, w: 1.2, sill: 1.05, top: 2.35 },
     ],
-    sideOpenings: [{ z: 0.6, w: 1.1, sill: 1.05, top: 2.35 }, { z: -1.5, w: 0.9, sill: 1.05, top: 2.35 }],
-    partitionX: 0.35, partitionGapZ: -0.9,
+    sideOpenings: [{ z: 1.5, w: 0.9, sill: 1.05, top: 2.35 }, { z: -0.6, w: 1.1, sill: 1.05, top: 2.35 }],
+    partitionX: 0.35, partitionGapZ: -0.9, partitionZ: [[-2.5, 1.8]],
     stairs: [],
   },
   building_c: {
@@ -58,13 +62,13 @@ export const ARCHETYPES = {
         x, w: 1.4, sill: f + 0.95, top: f + 2.45, kind: "window",
       }))),
     ],
-    backOpenings: [0, 3, 6].flatMap((f) => [-2.4, 2.4].map((x) => ({
-      x, w: 1.3, sill: f + 1.0, top: f + 2.4,
+    backOpenings: [0, 3, 6].flatMap((f) => [-2.2, 1.5].map((x) => ({
+      x, w: 1.3, sill: f + 1.05, top: f + 2.35,
     }))),
     sideOpenings: [0, 3, 6].flatMap((f) => [-1.6, 1.6].map((z) => ({
       z, w: 1.1, sill: f + 1.05, top: f + 2.35,
     }))),
-    partitionX: 0.35, partitionGapZ: -1.1,
+    partitionX: 0.35, partitionGapZ: -1.1, partitionZ: [[-3.25, 2.05], [-3.25, 2.05], [-3.25, 2.05]],
     stairs: [
       { floor: 0, x0: 2.65, x1: 3.75, zBottom: 2.2, zTop: -2.6, rise: 3 },
       { floor: 1, x0: 1.45, x1: 2.55, zBottom: -2.6, zTop: 2.2, rise: 3 }, // second lane: same-lane switchback breaks ground selection
@@ -74,13 +78,13 @@ export const ARCHETYPES = {
     label: "warehouse with mezzanine", w: 10, d: 7, height: 4.2, floors: [0],
     mezzanine: { y: 2.6, x0: -4.75, x1: 1.4, z0: -3.5, z1: -1.2 },
     door: { x: 2.9, w: 1.1, h: 2.35 },
-    shutter: { x: -1.6, w: 4.4, h: 2.6 },
+    shutter: { x: -1.6, w: 4.4, h: 2.44 },
     frontOpenings: [{ x: 4.15, w: 1.0, sill: 2.3, top: 3.4, kind: "window" }],
     backOpenings: [
-      { x: -3, w: 1.4, sill: 2.5, top: 3.5 }, { x: 0, w: 1.4, sill: 2.5, top: 3.5 },
-      { x: 3.2, w: 1.2, sill: 1.0, top: 2.3 },
+      { x: -3, w: 1.2, sill: 2.9, top: 3.9 }, { x: 0, w: 1.2, sill: 2.9, top: 3.9 },
+      { x: 3.2, w: 1.2, sill: 1.1, top: 2.4 },
     ],
-    sideOpenings: [-2.0, 0.2, 2.4].map((z) => ({ z, w: 1.2, sill: 2.55, top: 3.45 })),
+    sideOpenings: [2.0, -0.2, -2.4].map((z) => ({ z, w: 1.2, sill: 2.55, top: 3.45 })),
     partitionX: 1.4, partitionGapZ: -1.0,
     stairs: [{ floor: 0, x0: -4.75, x1: -3.65, zBottom: 0.8, zTop: -1.2, rise: 2.6 }],
   },
@@ -194,6 +198,13 @@ export function variationBoxes(inst) {
     // both stair lanes occupy the east room; locker goes to west wall
     for (const b of boxes) if (b.maxX > 2.6 && b.minX > 2.4) { b.minX = -3.72; b.maxX = -3.12; }
   }
+  if (inst.variant === "building") {
+    // mirror to the GLB's actual (front -Z) layout
+    for (const b of boxes) {
+      [b.minX, b.maxX] = [-b.maxX, -b.minX];
+      [b.minZ, b.maxZ] = [-b.maxZ, -b.minZ];
+    }
+  }
   return { layout, boxes };
 }
 
@@ -239,18 +250,23 @@ export function localColliders(inst) {
   // partition with doorway gap on every floor (warehouse: ground only,
   // mezzanine is open-plan west of the office partition)
   const partFloors = a.mezzanine ? [0] : a.floors;
-  for (const f of partFloors) {
+  partFloors.forEach((f, fi) => {
     const top = f + (a.floors[1] ? a.floors[1] - a.floors[0] : a.height);
-    wallWithOpenings(boxes, "z", a.partitionX, -hd + 0.25, hd - 0.25, f + 0.12, Math.min(top, a.height),
+    const [pz0, pz1] = (a.partitionZ && a.partitionZ[fi]) || [-hd + 0.25, hd - 0.25];
+    wallWithOpenings(boxes, "z", a.partitionX, pz0, pz1, f + 0.12, Math.min(top, a.height),
       [{ z: a.partitionGapZ, w: 1.1, sill: f + 0.12, top: f + 2.32 }], 0.18);
-  }
+  });
   // floor slabs + ceiling as ray-only (bodies use groundHeightLocal);
   // slab excludes the stair opening so shots/LOS pass the stairwell and
   // bodies can fall/climb through it.
   for (let i = 1; i < a.floors.length; i++) {
     const y = a.floors[i];
     const stair = a.stairs[i - 1];
-    boxes.push({ minX: -hw + 0.25, maxX: stair ? stair.x0 : hw - 0.25, minY: y - 0.18, maxY: y, minZ: -hd + 0.25, maxZ: hd - 0.25, rayOnly: true });
+    if (stair && (stair.x0 + stair.x1) / 2 < a.partitionX) {
+      boxes.push({ minX: stair.x1, maxX: hw - 0.25, minY: y - 0.18, maxY: y, minZ: -hd + 0.25, maxZ: hd - 0.25, rayOnly: true });
+    } else {
+      boxes.push({ minX: -hw + 0.25, maxX: stair ? stair.x0 : hw - 0.25, minY: y - 0.18, maxY: y, minZ: -hd + 0.25, maxZ: hd - 0.25, rayOnly: true });
+    }
     if (stair) {
       const zLo = Math.min(stair.zBottom, stair.zTop), zHi = Math.max(stair.zBottom, stair.zTop);
       boxes.push({ minX: stair.x0, maxX: stair.x1, minY: y - 0.18, maxY: y, minZ: -hd + 0.25, maxZ: zLo, rayOnly: true });
@@ -259,7 +275,10 @@ export function localColliders(inst) {
       // short of the top landing so bodies can step off the flight
       const gLo = stair.zTop < stair.zBottom ? zLo + 0.95 : zLo;
       const gHi = stair.zTop > stair.zBottom ? zHi - 0.95 : zHi;
-      boxes.push({ minX: stair.x0 - 0.09, maxX: stair.x0, minY: y, maxY: y + 0.9, minZ: gLo, maxZ: gHi });
+      const westLane = (stair.x0 + stair.x1) / 2 < a.partitionX;
+      boxes.push(westLane
+        ? { minX: stair.x1, maxX: stair.x1 + 0.09, minY: y, maxY: y + 0.9, minZ: gLo, maxZ: gHi }
+        : { minX: stair.x0 - 0.09, maxX: stair.x0, minY: y, maxY: y + 0.9, minZ: gLo, maxZ: gHi });
     }
   }
   if (a.mezzanine) {
@@ -268,6 +287,35 @@ export function localColliders(inst) {
     boxes.push({ minX: m.x0 + 1.1, maxX: m.x1, minY: m.y, maxY: m.y + 0.9, minZ: m.z1 - 0.09, maxZ: m.z1 }); // mezz guard (stair gap west)
   }
   boxes.push({ minX: -hw, maxX: hw, minY: a.height - 0.05, maxY: a.height + 0.35, minZ: -hd, maxZ: hd, rayOnly: true });
+  // base GLB furniture/cover (main pieces from the authored layouts)
+  const base = {
+    building: [
+      [-3.24, -0.56, 0.12, 1.12, -1.89, -1.21], [-3.5, -0.9, 0.12, 2.0, 2.27, 2.73],
+      [0.85, 2.25, 0.12, 0.9, 2.2, 2.75], [0.45, 0.91, 0.12, 2.0, 0.1, 2.1],
+      [-3.7, -2.3, 3.12, 3.85, 1.2, 2.7], [0.45, 0.91, 3.12, 5.0, 0.1, 1.9],
+    ],
+    building_b: [
+      [-3.25, -2.55, 0.12, 0.95, -1.4, 0.6], [-2.2, -1.2, 0.12, 0.8, -0.85, 0.05],
+      [1.87, 3.22, 0.12, 0.75, -2.45, -0.85], [0.44, 0.92, 0.12, 2.0, 0.9, 2.2],
+    ],
+    building_c: [
+      [-3.4, -1.2, 0.12, 1.1, 2.4, 3.0], [-3.72, -3.27, 0.12, 2.0, -1.7, 0.7],
+      [0.45, 0.91, 0.12, 2.0, 0, 1.8], [-3.7, -2.3, 3.12, 3.85, -3.2, -1.7],
+      [-3.7, -2.3, 6.12, 6.85, -3.2, -1.7],
+    ],
+    building_d: [
+      [-4.2, -0.8, 0.12, 1.9, -3.22, -2.67], [0.82, 1.27, 0.12, 1.9, 0.5, 2.7],
+      [-2.6, -1.0, 0.12, 1.0, 0.15, 1.05], [2.55, 4.05, 0.12, 0.9, -3.2, -2.6],
+      [4.27, 4.72, 0.12, 2.0, -1.8, 0.2],
+    ],
+  }[inst.variant] || [];
+  for (const [x0, x1, y0, y1, z0, z1] of base) {
+    if (inst.variant === "building") {
+      boxes.push({ minX: -x1, maxX: -x0, minY: y0, maxY: y1, minZ: -z1, maxZ: -z0 });
+    } else {
+      boxes.push({ minX: x0, maxX: x1, minY: y0, maxY: y1, minZ: z0, maxZ: z1 });
+    }
+  }
   // variation furniture/cover
   for (const b of variationBoxes(inst).boxes) boxes.push({ ...b });
   return boxes;
@@ -370,15 +418,19 @@ function navGraph(inst) {
   for (const s of a.stairs) {
     const cx = (s.x0 + s.x1) / 2;
     const y0 = a.floors[s.floor] + 0.12;
+    const approachX = cx + (cx < a.partitionX ? 1.15 : -1.15);
     const pts = [
-      { x: cx - (s.x0 < 0 ? -1.15 : 1.15), y: y0, z: clamp(s.zBottom + (s.zBottom > s.zTop ? 0.85 : -0.85), -hd + 0.55, hd - 0.55) },
+      { x: approachX, y: y0, z: clamp(s.zBottom + (s.zBottom > s.zTop ? 0.85 : -0.85), -hd + 0.55, hd - 0.55) },
       { x: cx, y: y0, z: clamp(s.zBottom + (s.zBottom > s.zTop ? 0.45 : -0.45), -hd + 0.4, hd - 0.4) },
       { x: cx, y: y0 + s.rise * 0.5, z: (s.zBottom + s.zTop) / 2 },
       { x: cx, y: y0 + s.rise, z: clamp(s.zTop + (s.zTop > s.zBottom ? 0.3 : -0.3), -hd + 0.4, hd - 0.4) },
-      { x: cx - (s.x0 < 0 ? -1.15 : 1.15), y: y0 + s.rise, z: clamp(s.zTop + (s.zTop > s.zBottom ? 0.55 : -0.55), -hd + 0.55, hd - 0.55) },
+      { x: approachX, y: y0 + s.rise, z: clamp(s.zTop + (s.zTop > s.zBottom ? 0.55 : -0.55), -hd + 0.55, hd - 0.55) },
     ];
     if (a.mezzanine) edge("f0W", "mezz", pts);
-    else edge(`f${s.floor}E`, `f${s.floor + 1}E`, pts);
+    else {
+      const side = cx < a.partitionX ? "W" : "E";
+      edge(`f${s.floor}${side}`, `f${s.floor + 1}${side}`, pts);
+    }
   }
   return { nodes, edges };
 }
@@ -438,5 +490,7 @@ export function lootSpots(inst) {
       { x: 0, y: a.mezzanine.y + 0.14, z: -2.0, floor: a.mezzanine.y },
     );
   }
-  return spots.map((s) => ({ ...localToWorld(inst, s.x, s.y, s.z), local: s }));
+  const placed = inst.variant === "building"
+    ? spots.map((s) => ({ ...s, x: -s.x, z: -s.z })) : spots;
+  return placed.map((s) => ({ ...localToWorld(inst, s.x, s.y, s.z), local: s }));
 }

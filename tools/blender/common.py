@@ -463,3 +463,201 @@ def export_glb(filepath):
     size = os.path.getsize(filepath)
     print(f"EXPORTED {filepath} {size} bytes")
     return size
+
+
+# ------------------------------------------------- glTF-space authoring
+# Helpers below author in glTF/game local coordinates (x width, y up,
+# z depth) and convert to Blender (x, -z, y). Used by the enterable
+# building archetypes so layouts match the JS collision/nav contract
+# exactly, with no sign-flip arithmetic at call sites.
+
+def g2b(point):
+    """glTF (x, y_up, z) -> Blender (x, y, z_up)."""
+    return (point[0], -point[2], point[1])
+
+
+def gbox(parts, name, centre, dims, mat, bevel=0.0):
+    """Axis-aligned box in glTF coords: centre (x,y,z), dims (dx,dy,dz)."""
+    obj = box(name, g2b(centre), (dims[0], dims[2], dims[1]), mat, bevel=bevel)
+    parts.append(obj)
+    return obj
+
+
+def gtube(parts, name, p1, p2, radius, mat, vertices=8):
+    """Tube between two glTF-space points (handrails, stringers)."""
+    obj = tapered(name, g2b(p1), g2b(p2), radius, radius, mat,
+                  vertices=vertices)
+    parts.append(obj)
+    return obj
+
+
+def gwall(parts, name, axis, fixed, a0, a1, y0, y1, thick, openings, mat):
+    """Wall with REAL openings, glTF coords.
+
+    axis 'x': wall runs along x at z=fixed; axis 'z': runs along z at
+    x=fixed. openings: list of (centre_along_axis, width, y_bottom, y_top).
+    Builds piers between openings plus sill/lintel bands, so every
+    opening is a genuine hole through the wall thickness.
+    """
+    spans = sorted((c - w / 2, c + w / 2) for c, w, _, _ in openings)
+    edges = [a0] + [v for span in spans for v in span] + [a1]
+    for i in range(0, len(edges), 2):
+        s0, s1 = edges[i], edges[i + 1]
+        if s1 - s0 > 0.01:
+            _gwall_segment(parts, f"{name}_pier{i}", axis, fixed,
+                           (s0 + s1) / 2, s1 - s0, y0, y1, thick, mat)
+    for c, w, yb, yt in openings:
+        if yb > y0 + 0.01:
+            _gwall_segment(parts, f"{name}_sill{c}", axis, fixed, c, w,
+                           y0, yb, thick, mat)
+        if yt < y1 - 0.01:
+            _gwall_segment(parts, f"{name}_lintel{c}", axis, fixed, c, w,
+                           yt, y1, thick, mat)
+
+
+def _gwall_segment(parts, name, axis, fixed, centre, length, y0, y1,
+                   thick, mat):
+    if axis == "x":
+        gbox(parts, name, (centre, (y0 + y1) / 2, fixed),
+             (length, y1 - y0, thick), mat)
+    else:
+        gbox(parts, name, (fixed, (y0 + y1) / 2, centre),
+             (thick, y1 - y0, length), mat)
+
+
+def gframe(parts, name, axis, fixed, centre, y_centre, w, h, mat,
+           sill_mat=None, door=False):
+    """Open frame (no glass, no leaf) around a wall opening, glTF coords.
+    axis/fixed/centre as in gwall; frame depth slightly exceeds the
+    0.25 m wall so the opening reads recessed from both sides."""
+    depth = 0.32
+    t = 0.09  # frame member width
+    yb, yt = y_centre - h / 2, y_centre + h / 2
+    members = [  # (along_centre, y_centre, along_len, y_len)
+        (centre - w / 2 + t / 2, y_centre, t, h),
+        (centre + w / 2 - t / 2, y_centre, t, h),
+        (centre, yt - t / 2, w, t),
+    ]
+    if not door:
+        members.append((centre, yb + t / 2, w, t))
+    for i, (ac, yc, al, yl) in enumerate(members):
+        if axis == "x":
+            gbox(parts, f"{name}_f{i}", (ac, yc, fixed), (al, yl, depth), mat)
+        else:
+            gbox(parts, f"{name}_f{i}", (fixed, yc, ac), (depth, yl, al), mat)
+    if sill_mat is not None and not door:
+        if axis == "x":
+            gbox(parts, f"{name}_sill", (centre, yb - 0.04, fixed),
+                 (w + 0.24, 0.09, depth + 0.14), sill_mat)
+        else:
+            gbox(parts, f"{name}_sill", (fixed, yb - 0.04, centre),
+                 (depth + 0.14, 0.09, w + 0.24), sill_mat)
+
+
+def gstair(parts, name, x0, x1, z_bottom, z_top, y_base, y_top, steps,
+           tread_mat, rail_mat, handrail_x=None):
+    """Straight flight in glTF coords: lane x[x0,x1], first tread at
+    z_bottom (floor y_base), last tread top flush y_top at z_top.
+    Floating treads + tube stringers + optional sloped handrail."""
+    run = z_top - z_bottom
+    rise = y_top - y_base
+    tread_d = abs(run) / steps
+    for i in range(steps):
+        zc = z_bottom + run * (i + 0.5) / steps
+        yt = y_base + rise * (i + 1) / steps
+        gbox(parts, f"{name}_step{i}", ((x0 + x1) / 2, yt - 0.08, zc),
+             (x1 - x0, 0.16, tread_d + 0.04), tread_mat)
+    for sx in (x0 + 0.06, x1 - 0.06):
+        gtube(parts, f"{name}_stringer{sx}",
+              (sx, y_base + 0.05, z_bottom), (sx, y_top - 0.12, z_top),
+              0.055, rail_mat, vertices=6)
+    if handrail_x is not None:
+        gtube(parts, f"{name}_handrail",
+              (handrail_x, y_base + 0.95, z_bottom),
+              (handrail_x, y_top + 0.95, z_top), 0.035, rail_mat, vertices=6)
+        for i in range(3):
+            t = i / 2
+            z = z_bottom + run * t
+            y = y_base + rise * t
+            gtube(parts, f"{name}_bal{i}", (handrail_x, y + 0.05, z),
+                  (handrail_x, y + 0.95, z), 0.022, rail_mat, vertices=6)
+
+
+def gguard(parts, name, axis, fixed, a0, a1, y_base, mat, height=0.9):
+    """Guard rail along a slab opening edge, glTF coords (axis as gwall)."""
+    length = abs(a1 - a0)
+    posts = max(2, int(length / 1.1) + 1)
+    for i in range(posts):
+        a = a0 + (a1 - a0) * i / (posts - 1)
+        if axis == "x":
+            gbox(parts, f"{name}_post{i}", (a, y_base + height / 2, fixed),
+                 (0.06, height, 0.06), mat)
+        else:
+            gbox(parts, f"{name}_post{i}", (fixed, y_base + height / 2, a),
+                 (0.06, height, 0.06), mat)
+    for j, yy in enumerate((y_base + height, y_base + height * 0.55)):
+        if axis == "x":
+            gbox(parts, f"{name}_rail{j}", ((a0 + a1) / 2, yy, fixed),
+                 (length, 0.06, 0.06), mat)
+        else:
+            gbox(parts, f"{name}_rail{j}", (fixed, yy, (a0 + a1) / 2),
+                 (0.06, 0.06, length), mat)
+
+
+def gfurniture(parts, name, kind, cx, cz, y_floor, w, d, mats, rot=False):
+    """Simple static furniture/cover block, glTF coords, centre (cx,cz),
+    footprint w (x) by d (z); rot swaps w/d. mats: wood/fabric/dark."""
+    if rot:
+        w, d = d, w
+    if kind == "crate":
+        gbox(parts, name, (cx, y_floor + 0.4, cz), (w, 0.8, d), mats["wood"],
+             bevel=0.02)
+        gbox(parts, name + "_lid", (cx, y_floor + 0.84, cz),
+             (w * 0.92, 0.08, d * 0.92), mats["dark"])
+    elif kind == "counter":
+        gbox(parts, name, (cx, y_floor + 0.5, cz), (w, 1.0, d), mats["wood"])
+        gbox(parts, name + "_top", (cx, y_floor + 1.04, cz),
+             (w + 0.08, 0.08, d + 0.08), mats["dark"])
+    elif kind == "table":
+        gbox(parts, name + "_top", (cx, y_floor + 0.74, cz), (w, 0.07, d),
+             mats["wood"])
+        for i, (ox, oz) in enumerate(((-1, -1), (1, -1), (-1, 1), (1, 1))):
+            gbox(parts, f"{name}_leg{i}",
+                 (cx + ox * (w / 2 - 0.06), y_floor + 0.36,
+                  cz + oz * (d / 2 - 0.06)), (0.08, 0.72, 0.08), mats["dark"])
+    elif kind == "desk":
+        gbox(parts, name + "_top", (cx, y_floor + 0.74, cz), (w, 0.07, d),
+             mats["wood"])
+        for i, ox in enumerate((-1, 1)):
+            gbox(parts, f"{name}_side{i}",
+                 (cx + ox * (w / 2 - 0.05), y_floor + 0.36, cz),
+                 (0.08, 0.72, d - 0.08), mats["dark"])
+    elif kind == "shelf":
+        for i, ox in enumerate((-1, 1)):
+            gbox(parts, f"{name}_side{i}",
+                 (cx + ox * (w / 2 - 0.04), y_floor + 0.95, cz),
+                 (0.07, 1.9, d), mats["dark"])
+        for i in range(3):
+            gbox(parts, f"{name}_board{i}",
+                 (cx, y_floor + 0.12 + i * 0.62, cz), (w, 0.06, d),
+                 mats["wood"])
+    elif kind == "bed":
+        gbox(parts, name + "_base", (cx, y_floor + 0.22, cz), (w, 0.44, d),
+             mats["dark"])
+        gbox(parts, name + "_mattress", (cx, y_floor + 0.53, cz),
+             (w - 0.1, 0.18, d - 0.1), mats["fabric"])
+        gbox(parts, name + "_pillow", (cx, y_floor + 0.68, cz - d / 2 + 0.32),
+             (w * 0.55, 0.13, 0.42), mats["fabric"])
+    elif kind == "sofa":
+        gbox(parts, name + "_base", (cx, y_floor + 0.32, cz), (w, 0.5, d),
+             mats["fabric"])
+        gbox(parts, name + "_back", (cx - w / 2 + 0.13, y_floor + 0.72, cz),
+             (0.26, 0.85, d), mats["fabric"])
+        for i, oz in enumerate((-1, 1)):
+            gbox(parts, f"{name}_arm{i}",
+                 (cx, y_floor + 0.55, cz + oz * (d / 2 - 0.13)),
+                 (w, 0.55, 0.26), mats["fabric"])
+    elif kind == "wardrobe":
+        gbox(parts, name, (cx, y_floor + 1.0, cz), (w, 2.0, d), mats["wood"])
+        gbox(parts, name + "_doorline", (cx + w / 2 + 0.01, y_floor + 1.0, cz),
+             (0.03, 1.8, 0.05), mats["dark"])
