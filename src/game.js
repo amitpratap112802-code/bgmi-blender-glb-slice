@@ -786,14 +786,19 @@ function explode(pos) {
   for (const bot of botManager.bots) {
     if (!bot.alive) continue;
     const d = bot.pos.distanceTo(pos);
-    if (d < radius) {
+    // walls/floors occlude blast; doorways/windows pass (LOS ray)
+    const chest = bot.pos.clone(); chest.y += 1.1;
+    const blastFrom = pos.clone(); blastFrom.y += 0.25;
+    if (d < radius && world.lineOfSight(blastFrom, chest)) {
       const dmg = 88 * (1 - d / radius) + 8;
       botManager.damageBot(bot, dmg, "You", "FRAG", false, true);
       player.stats.damage += dmg;
     }
   }
   const pd = player.pos.distanceTo(pos);
-  if (pd < radius && player.alive) {
+  const pChest = player.pos.clone(); pChest.y += 1.1;
+  const pBlast = pos.clone(); pBlast.y += 0.25;
+  if (pd < radius && player.alive && world.lineOfSight(pBlast, pChest)) {
     damagePlayer((88 * (1 - pd / radius) + 8) * 0.55, pos, "Your grenade", "FRAG");
   }
 }
@@ -803,7 +808,7 @@ function updateGrenades(dt) {
     g.fuse -= dt;
     g.vel.y -= 13.5 * dt;
     g.pos.addScaledVector(g.vel, dt);
-    const ground = heightAt(g.pos.x, g.pos.z) + 0.09;
+    const ground = world.groundHeightAt(g.pos.x, g.pos.z, g.pos.y) + 0.09; // floors/stairs indoors
     if (g.pos.y < ground) {
       g.pos.y = ground;
       g.vel.y = Math.abs(g.vel.y) > 1.6 ? -g.vel.y * 0.42 : 0;
@@ -1528,12 +1533,16 @@ function updateCamera(dt) {
     const hit = world.raycast(anchor, toCam.clone().normalize(), camDist);
     if (hit && hit.dist < camDist) {
       desired.copy(anchor).addScaledVector(
-        toCam.normalize(), Math.max(0.55, hit.dist - 0.28));
+        toCam.normalize(), Math.max(0.32, hit.dist - 0.24));
     }
   }
-  const groundY = heightAt(desired.x, desired.z) + 0.38;
+  const groundY = world.groundHeightAt(desired.x, desired.z, desired.y) + 0.34;
   if (desired.y < groundY && phase !== "drop") desired.y = groundY;
-  const lambda = phase === "drop" ? 5.5 : player.inVehicle ? 6.5 : 22;
+  // shorten fast when a wall/ceiling obstructs, recover smoothly
+  const curDist = camTargetPos.distanceTo(anchor);
+  const wantDist = desired.distanceTo(anchor);
+  const lambda = phase === "drop" ? 5.5 : player.inVehicle ? 6.5
+    : wantDist < curDist - 0.05 ? 30 : 7.5;
   camTargetPos.x = damp(camTargetPos.x, desired.x, lambda, dt);
   camTargetPos.y = damp(camTargetPos.y, desired.y, lambda, dt);
   camTargetPos.z = damp(camTargetPos.z, desired.z, lambda, dt);
@@ -1670,7 +1679,7 @@ function animate(now) {
       updateAirdrop(dt);
       updateGrenades(dt);
     }
-    world.update(dt, player.pos);
+    world.update(dt, player.pos, [player.pos, ...botManager.bots.filter((b) => b.alive).map((b) => b.pos)]);
     for (const buggy of buggies) {
       buggy.group.visible = player.inVehicle === buggy
         || dist2d(buggy.pos.x, buggy.pos.z, player.pos.x, player.pos.z) < 240;

@@ -5,7 +5,11 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { clamp, lerp, smoothstep, mulberry32, dist2d } from "./util.js";
-import { cloneFull, cloneMerged, cloneRaw, instancedSource, assetSize, hasAsset } from "./assets.js";
+import { cloneMerged, cloneRaw, instancedSource, assetCenter, hasAsset } from "./assets.js";
+import {
+  ARCHETYPES, variationBoxes, worldColliders, groundHeightLocal,
+  worldToLocal, localToWorld, insideLocal, zoneAt, routeWithin, lootSpots,
+} from "./interiors.js";
 
 // Enterable showcase building (Gate C): one instance in Pochinki, authored
 // local coords in tools/blender/building_showcase.py. Door faces +Z (south).
@@ -55,7 +59,8 @@ export class World {
   constructor(scene, quality = "HIGH") {
     this.scene = scene;
     this.quality = quality;
-    this.buildings = []; // {group, full, merged, x, z, tier}
+    this.buildings = []; // {group, full, merged, overlay, x, z, tier, inst}
+    this.interiors = []; // placed archetype instances (43 town buildings)
     this.colliderGrid = new Map();
     this.buildingAABBs = [];
     this.loot = [];
@@ -404,7 +409,8 @@ export class World {
         taken.push({ x, z });
         const variant = BUILDING_VARIANTS[(placed + TOWNS.indexOf(town)) % 4];
         const rotSteps = rng.int(0, 3);
-        // variant A door faces -Z in glTF; B/C/D doors face +Z
+        // variant A door faces -Z in glTF; B/C/D doors face +Z. The
+        // interior instance rotation is the effective front (+Z local).
         const rotY = rotSteps * Math.PI / 2 + (variant === "building" ? Math.PI : 0);
         const scale = rng.range(0.92, 1.28);
         const scaleY = scale * rng.range(0.9, 1.25);
@@ -414,26 +420,61 @@ export class World {
         group.position.set(x, y, z);
         group.rotation.y = rotY;
         group.scale.set(scale, scaleY, scale);
-        const full = cloneFull(variant);
+        // Raw clone keeps authored local coords so GLB openings align
+        // with interior collision/nav; merged LOD gets its bbox centre
+        // added back for the same reason.
+        const full = cloneRaw(variant);
         const merged = cloneMerged(variant, tint);
+        const centre = assetCenter(variant);
+        if (centre) merged.position.set(centre.x, 0, centre.z);
         merged.visible = false;
-        group.add(full, merged);
-        this.scene.add(group);
-        const size = assetSize(variant) || new THREE.Vector3(8.4, 6.4, 6.4);
-        const w = (rotSteps % 2 === 0 ? size.x : size.z) * scale;
-        const d = (rotSteps % 2 === 0 ? size.z : size.x) * scale;
-        const aabb = {
-          minX: x - w / 2 * 0.96, maxX: x + w / 2 * 0.96,
-          minZ: z - d / 2 * 0.96, maxZ: z + d / 2 * 0.96,
-          minY: y, maxY: y + size.y * scaleY,
+        const inst = {
+          id: `B${this.interiors.length + 1}`, town: town.name, variant,
+          x, y, z, rotY: rotY + (variant === "building" ? Math.PI : 0),
+          scale, scaleY, seed: 0x1a2b3c + this.interiors.length * 7919, tint,
         };
-        this._addCollider(aabb);
-        const record = { group, full, merged, x, z, tier: "full", variant };
+        const overlay = this._interiorOverlay(inst);
+        if (variant === "building") overlay.rotation.y = Math.PI;
+        group.add(full, merged, overlay);
+        this.scene.add(group);
+        for (const c of worldColliders(inst)) this._addCollider(c);
+        this.interiors.push(inst);
+        const arch = ARCHETYPES[variant];
+        const record = {
+          group, full, merged, overlay, x, z, tier: "full", variant, inst,
+          grace: 0, occupied: false,
+        };
         this.buildings.push(record);
-        this.buildingSpots.push({ x, z, w, d, rotY, town: town.name });
+        this.buildingSpots.push({
+          x, z, w: arch.w * scale, d: arch.d * scale, rotY: inst.rotY,
+          town: town.name, inst,
+        });
         placed++;
       }
     }
+  }
+
+  // Per-instance furniture/cover overlay: one merged vertex-colour mesh
+  // (1 draw call) from the deterministic seed layout + town palette.
+  _interiorOverlay(inst) {
+    const { boxes } = variationBoxes(inst);
+    const parts = [];
+    for (const b of boxes) {
+      const g = new THREE.BoxGeometry(
+        b.maxX - b.minX, b.maxY - b.minY, b.maxZ - b.minZ).toNonIndexed();
+      g.translate((b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2, (b.minZ + b.maxZ) / 2);
+      const c = new THREE.Color(b.color).convertSRGBToLinear();
+      const n = g.attributes.position.count;
+      const colors = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b; }
+      g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+      parts.push(g);
+    }
+    const mesh = new THREE.Mesh(mergeGeometries(parts, false),
+      new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }));
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    return mesh;
   }
 
   // ---- Gate C: enterable showcase building (one instance, Pochinki) ----
@@ -453,8 +494,8 @@ export class World {
     group.position.set(SHOWCASE.x, oy, SHOWCASE.z);
     this.scene.add(group);
     this.showcaseGroup = group;
-    this.buildings.push({ group, full, merged, x: SHOWCASE.x, z: SHOWCASE.z,
-      tier: "full", variant: "building_showcase" });
+    this.buildings.push({ group, full, merged, overlay: null, x: SHOWCASE.x, z: SHOWCASE.z,
+      tier: "full", variant: "building_showcase", inst: null, showcase: true, grace: 0, occupied: false });
     const add = (minX, maxX, minY, maxY, minZ, maxZ, rayOnly = false) => {
       this._addCollider({
         minX: SHOWCASE.x + minX, maxX: SHOWCASE.x + maxX,
@@ -518,9 +559,30 @@ export class World {
   // and the stair opening can be fallen through.
   groundHeightAt(x, z, currentY = null) {
     const terrain = heightAt(x, z);
-    if (!this.showcase) return terrain;
+    // Archetype interiors: floors/stairs/mezzanine/thresholds.
+    let bestInterior = null;
+    for (const inst of this.interiors) {
+      if (Math.abs(x - inst.x) > 9 || Math.abs(z - inst.z) > 9) continue;
+      const l = worldToLocal(inst, x, currentY ?? inst.y, z);
+      const curLocal = currentY === null ? null : (currentY - inst.y) / inst.scaleY;
+      const g = groundHeightLocal(inst, l.x, l.z, curLocal);
+      if (g !== null) {
+        const wy = inst.y + g * inst.scaleY;
+        if (bestInterior === null || wy > bestInterior) bestInterior = wy;
+      }
+    }
+    if (bestInterior !== null && bestInterior >= terrain - 0.35) {
+      // showcase check below can still win inside its own footprint
+      const sc = this._showcaseGround(x, z, currentY, terrain);
+      return sc !== null ? Math.max(sc, bestInterior) : bestInterior;
+    }
+    const sc = this._showcaseGround(x, z, currentY, terrain);
+    return sc !== null ? sc : terrain;
+  }
+  _showcaseGround(x, z, currentY, terrain) {
+    if (!this.showcase) return null;
     const lx = x - SHOWCASE.x, lz = z - SHOWCASE.z;
-    if (Math.abs(lx) > 5.6 || lz < -4.6 || lz > 6.0) return terrain;
+    if (Math.abs(lx) > 5.6 || lz < -4.6 || lz > 6.0) return null;
     const oy = this.showcase.oy;
     const cand = [];
     if (lx >= -4.85 && lx <= 0.45 && lz >= 3.95 && lz <= 5.25) cand.push(oy + 0.15); // porch
@@ -534,10 +596,10 @@ export class World {
       }
     }
     if (lx >= -4.85 && lx <= -1.7 && lz >= 3.95 && lz <= 5.15) cand.push(oy + 3.15); // balcony
-    if (!cand.length) return terrain;
+    if (!cand.length) return null;
     const limit = (currentY === null ? terrain : currentY) + 0.6;
     const ok = cand.filter((y) => y <= limit);
-    return ok.length ? Math.max(...ok, terrain) : terrain;
+    return ok.length ? Math.max(...ok, terrain) : null;
   }
 
   insideShowcase(x, z, y = null) {
@@ -545,6 +607,59 @@ export class World {
     if (Math.abs(lx) > 4.75 || Math.abs(lz) > 3.75) return false;
     if (y !== null && this.showcase && y > this.showcase.oy + 6.3) return false;
     return true;
+  }
+
+  // Which enterable building contains a position, if any.
+  // Returns {inst} for archetypes, {showcase:true}, or null.
+  buildingAt(x, z, y = null) {
+    for (const inst of this.interiors) {
+      if (Math.abs(x - inst.x) > 9 || Math.abs(z - inst.z) > 9) continue;
+      const l = worldToLocal(inst, x, y ?? inst.y, z);
+      if (insideLocal(inst, l.x, l.y, l.z)) return { inst, zone: zoneAt(inst, l.x, l.y, l.z) };
+    }
+    if (this.insideShowcase(x, z, y)) return { showcase: true, zone: "showcase" };
+    return null;
+  }
+  // General bot route between any two positions, entering/exiting
+  // buildings through doors and stairs. Returns [] for a clear direct
+  // outdoor/same-zone move (caller steers directly).
+  routeBetween(from, to) {
+    const a = this.buildingAt(from.x, from.z, from.y);
+    const b = this.buildingAt(to.x, to.z, to.y);
+    const sameBuilding = a && b && ((a.inst && a.inst === b.inst) || (a.showcase && b.showcase));
+    if (!a && !b) return [];
+    if (sameBuilding) {
+      if (a.showcase) {
+        return Math.abs(from.y - to.y) > 1.8 ? this.showcaseRoute(from, to) : [];
+      }
+      return a.zone === b.zone ? [] : routeWithin(a.inst, from, to);
+    }
+    const route = [];
+    if (a) {
+      const exit = a.showcase
+        ? { x: SHOWCASE.x - 3.4, y: this.showcase.oy + 0.15, z: SHOWCASE.z + 7.2 }
+        : localToWorld(a.inst, ARCHETYPES[a.inst.variant].door.x, 0.12,
+            ARCHETYPES[a.inst.variant].d / 2 + 2.6);
+      route.push(...(a.showcase ? this.showcaseRoute(from, exit) : routeWithin(a.inst, from, exit)));
+      if (!b) { route.push({ x: to.x, y: to.y, z: to.z }); return route; }
+    }
+    if (b) {
+      const entryFrom = route.length ? route[route.length - 1] : from;
+      route.push(...(b.showcase ? this.showcaseRoute(entryFrom, to) : routeWithin(b.inst, entryFrom, to)));
+    }
+    return route;
+  }
+  // A random indoor loot/visit target inside a random building near a
+  // town (bot enter-for-loot decisions), or null.
+  indoorTarget(rng, nearTown = null) {
+    const pool = nearTown
+      ? this.interiors.filter((i) => i.town === nearTown)
+      : this.interiors;
+    if (!pool.length) return null;
+    const inst = rng.pick(pool);
+    const spots = lootSpots(inst);
+    const s = rng.pick(spots);
+    return { x: s.x, y: s.y, z: s.z, inst };
   }
 
   // Waypoint route into/through/out of the showcase building for bots.
@@ -737,60 +852,43 @@ export class World {
       g.stroke();
     }
     g.fillStyle = "rgba(90,80,70,0.85)";
+    // Building loot economy (~160 total): indoor spots per archetype
+    // (house 1, shop-house/warehouse 2, block 2) + showcase 6 = ~82
+    // indoors; 1 outdoor doorstep item per building + a second for
+    // ~11 buildings = ~54 outdoors; town/scatter below adds 24.
+    // Indoor share of building loot ~= 60% (GPT target 55-65%).
+    let outdoorExtra = 11;
     for (const b of this.buildingSpots) {
-      g.fillRect(toMap(b.x) - 2.5, toMap(b.z) - 2.5, 5, 5);
-    }
-    g.font = "bold 12px 'Segoe UI', sans-serif";
-    g.textAlign = "center";
-    for (const t of TOWNS) {
-      g.fillStyle = "rgba(0,0,0,0.55)";
-      g.fillText(t.name, toMap(t.x) + 1, toMap(t.z) - t.radius * 0.62 + 1);
-      g.fillStyle = "#ffffff";
-      g.fillText(t.name, toMap(t.x), toMap(t.z) - t.radius * 0.62);
-    }
-    this.minimapBase = canvas;
-  }
-
-  // ---------- loot ----------
-  resetLoot(seed) {
-    const rng = mulberry32(seed);
-    for (const item of this.loot) { /* visuals rebuilt below */ }
-    if (this.lootGroup) {
-      this.scene.remove(this.lootGroup);
-      this.lootGroup = null;
-    }
-    this.loot = [];
-    const addItem = (x, z, forced = null) => {
-      const roll = rng();
-      let type, subtype = null, amount = 1;
-      if (forced) { type = forced.type; subtype = forced.subtype; amount = forced.amount || 1; }
-      else if (roll < 0.34) {
-        type = "weapon";
-        const w = rng();
-        subtype = w < 0.4 ? "ar" : w < 0.7 ? "smg" : w < 0.9 ? "shotgun" : "sniper";
-      } else if (roll < 0.56) { type = "ammo"; amount = rng.int(20, 40); }
-      else if (roll < 0.72) { type = "medkit"; }
-      else if (roll < 0.84) { type = "drink"; }
-      else if (roll < 0.94) { type = "grenade"; amount = rng.int(1, 2); }
-      else { type = "weapon"; subtype = rng.chance(0.5) ? "ar" : "smg"; }
-      const y = heightAt(x, z);
-      this.loot.push({
-        id: this.loot.length, x, z, y, type, subtype, amount, taken: false,
-        label: lootLabel(type, subtype, amount),
-      });
-    };
-    for (const b of this.buildingSpots) {
-      if (b.showcase) continue; // interior loot below instead
-      const count = rng.int(2, 3);
-      for (let i = 0; i < count; i++) {
-        const side = rng.int(0, 3);
-        const along = rng.range(-0.38, 0.38);
-        let x, z;
-        if (side === 0) { x = b.x + along * b.w; z = b.z + b.d / 2 + 1.6; }
-        else if (side === 1) { x = b.x + along * b.w; z = b.z - b.d / 2 - 1.6; }
-        else if (side === 2) { x = b.x + b.w / 2 + 1.6; z = b.z + along * b.d; }
-        else { x = b.x - b.w / 2 - 1.6; z = b.z + along * b.d; }
-        addItem(x, z);
+      if (b.showcase || !b.inst) continue;
+      const spots = lootSpots(b.inst);
+      const indoorCount = b.inst.variant === "building_b" ? 1 : 2;
+      const shuffled = [...spots].sort(() => rng() - 0.5);
+      // prefer one ground + one upper spot where the archetype has both
+      const chosen = [];
+      for (const sp of shuffled) {
+        if (chosen.length >= indoorCount) break;
+        if (chosen.some((c) => c.local.floor === sp.local.floor)
+          && shuffled.some((o) => o.local.floor !== sp.local.floor && !chosen.includes(o))) continue;
+        chosen.push(sp);
+      }
+      for (const sp of chosen) {
+        const roll = rng();
+        const forced = roll < 0.4
+          ? { type: "weapon", subtype: rng.pick(["ar", "smg", "shotgun", "sniper"]) }
+          : null;
+        const before = this.loot.length;
+        addItem(sp.x, sp.z, forced);
+        const item = this.loot[before];
+        item.y = sp.y;
+        item.interior = true;
+        item.buildingId = b.inst.id;
+      }
+      const outdoorCount = 1 + (outdoorExtra > 0 && rng.chance(0.3) ? (outdoorExtra--, 1) : 0);
+      for (let i = 0; i < outdoorCount; i++) {
+        const door = localToWorld(b.inst,
+          ARCHETYPES[b.inst.variant].door.x + rng.range(-1.6, 1.6), 0,
+          ARCHETYPES[b.inst.variant].d / 2 + rng.range(1.3, 2.4));
+        addItem(door.x, door.z);
       }
     }
     // Showcase interior loot on real surfaces (authored local spots)
@@ -804,8 +902,6 @@ export class World {
         [3.0, 0.17, 3.15, { type: "grenade", amount: 2 }],
         [-1.0, 3.94, 0.1, { type: "weapon", subtype: "sniper" }],
         [1.3, 3.94, 3.2, { type: "ammo", amount: 30 }],
-        [-3.6, 3.17, 4.6, { type: "drink" }],
-        [-3.6, 3.74, -2.75, { type: "medkit" }],
         [2.95, 4.41, 3.2, { type: "weapon", subtype: "smg" }],
       ];
       for (const [lx, ly, lz, forced] of spots) {
@@ -930,23 +1026,43 @@ export class World {
     if (this.bushMesh) this.bushMesh.count = Math.floor((this.propCounts?.bush || 0) * frac);
   }
 
-  update(dt, focusPos) {
+  update(dt, focusPos, occupants = null) {
     this.time += dt;
     this._tierTimer -= dt;
     if (this._tierTimer <= 0) {
       this._tierTimer = 0.4;
-      const fullDist = this.quality === "HIGH" ? 40 : 26;
-      const hideDist = this.quality === "HIGH" ? 240 : 150;
+      const high = this.quality === "HIGH";
+      const fullDist = high ? 38 : 26;
+      const hideDist = high ? 240 : 150;
+      const interiorDist = high ? 62 : 42;
+      const maxFull = high ? 2 : 1;
+      // occupancy: player focus + bot positions; an occupied building's
+      // interior never unloads (grace period after the last occupant)
+      const occ = occupants && occupants.length ? occupants : [focusPos];
       for (const b of this.buildings) {
-        const d = dist2d(focusPos.x, focusPos.z, b.x, b.z);
-        const tier = d < fullDist ? "full" : d < hideDist ? "merged" : "hidden";
-        if (tier !== b.tier) {
-          b.tier = tier;
-          b.full.visible = tier === "full";
-          b.merged.visible = tier === "merged";
-          b.group.visible = tier !== "hidden";
-        }
+        b.occupied = occ.some((o) => {
+          const at = this.buildingAt(o.x, o.z, o.y);
+          return at && ((b.inst && at.inst === b.inst) || (b.showcase && at.showcase));
+        });
+        if (b.occupied) b.grace = 4;
+        else b.grace = Math.max(0, (b.grace || 0) - 0.4);
       }
+      const ranked = [...this.buildings]
+        .map((b) => ({ b, d: dist2d(focusPos.x, focusPos.z, b.x, b.z) }))
+        .sort((p, q) => p.d - q.d);
+      ranked.forEach(({ b, d }, rank) => {
+        const tier = rank < maxFull && d < fullDist ? "full"
+          : d < hideDist ? "merged" : "hidden";
+        b.tier = tier;
+        b.full.visible = tier === "full";
+        b.merged.visible = tier === "merged";
+        b.group.visible = tier !== "hidden" || b.occupied || b.grace > 0;
+        if (b.overlay) {
+          b.overlay.visible = b.group.visible
+            && (d < interiorDist || b.occupied || b.grace > 0);
+        }
+        b.streamDist = d;
+      });
       this._refreshLootVisuals(focusPos);
       // cloud drift
       const dummy = new THREE.Object3D();

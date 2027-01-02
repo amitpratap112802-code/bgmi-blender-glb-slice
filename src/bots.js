@@ -190,14 +190,15 @@ export class BotManager {
     if (bot.state === "loot") {
       const d = dist2d(bot.pos.x, bot.pos.z, bot.moveTarget.x, bot.moveTarget.z);
       if (d < 4 || rng.chance(0.25)) {
-        if (rng.chance(0.18) && this.world.showcase) {
-          // loot the enterable showcase building (indoor route gate)
-          const oy = this.world.showcase.oy;
-          const spots = [[-2.5, 0.15, -0.7], [-0.2, 0.15, 2.0], [1.55, 0.15, -1.6],
-            [-1.0, 3.15, 0.1], [1.3, 3.15, 2.6]];
-          const s = rng.pick(spots);
-          bot.moveTarget.set(14 + s[0], oy + s[1], 26 + s[2]);
-          bot.route = null;
+        if (rng.chance(0.38)) {
+          // enter-for-loot: pick an indoor spot in a random building
+          // (any of the 44 enterable buildings) and route through its
+          // door/stairs via world.routeBetween.
+          const target = this.world.indoorTarget(rng);
+          if (target) {
+            bot.moveTarget.set(target.x, target.y, target.z);
+            bot.route = null;
+          }
         } else if (rng.chance(0.65)) {
           const town = rng.pick(TOWNS);
           bot.moveTarget.set(
@@ -248,6 +249,10 @@ export class BotManager {
     } else if (bot.target.ref.moving) hitChance *= 0.8;
     if (bot.weapon === "sniper") hitChance *= 1.25;
     if (bot.weapon === "shotgun") hitChance *= dist < 14 ? 1.5 : 0.5;
+    // combat occlusion: no firing through walls/floors even if the
+    // target was perceived a tick ago; doorways/windows pass LOS.
+    const chest = new THREE.Vector3(targetPos.x, targetPos.y + 1.2, targetPos.z);
+    if (!this.world.lineOfSight(muzzle, chest)) return;
     const hit = Math.random() < hitChance;
     const aimPoint = new THREE.Vector3(targetPos.x, targetPos.y + 1.2, targetPos.z);
     if (!hit) {
@@ -329,23 +334,33 @@ export class BotManager {
 
       let moveX = 0, moveZ = 0, moveSpeed = 0;
       let faceHeading = bot.heading;
-      // Indoor gate: if the bot and its destination are on opposite
-      // sides of the showcase walls (or different floors), follow the
-      // authored waypoint route instead of pushing through walls.
+      // Indoor routing: whenever the bot and its destination are in
+      // different buildings/zones/floors (loot, pursue, retreat, zone
+      // flee), follow the authored door/stair waypoint route instead
+      // of pushing through walls. Zone flee targets are outdoors, so
+      // the route exits the building first — zone stays authoritative.
       const destPos = bot.state === "engage" && bot.target
         ? (bot.target.kind === "player" ? playerPos : bot.target.ref.pos)
         : bot.moveTarget;
       const destY = destPos.y !== undefined && destPos.y > 0.5 ? destPos.y : bot.pos.y;
-      const botIn = this.world.insideShowcase(bot.pos.x, bot.pos.z, bot.pos.y);
-      const destIn = this.world.insideShowcase(destPos.x, destPos.z, destY);
-      const floorDiff = botIn && destIn && Math.abs(bot.pos.y - destY) > 1.8;
-      if ((botIn !== destIn || floorDiff) && bot.state !== "heal") {
-        if (!bot.route || !bot.route.length) {
-          bot.route = this.world.showcaseRoute(bot.pos,
-            { x: destPos.x, y: destY, z: destPos.z });
+      if (bot.state !== "heal" && (!bot.route || !bot.route.length)) {
+        const route = this.world.routeBetween(bot.pos,
+          { x: destPos.x, y: destY, z: destPos.z });
+        if (route.length) bot.route = route;
+      }
+      // blocked recovery: routed but not progressing -> drop the
+      // waypoint, then the whole route (recomputed next tick)
+      bot._stuckTimer = (bot._stuckTimer || 0) + dt;
+      if (bot._stuckTimer > 1.2) {
+        const moved = bot._lastPos
+          ? Math.hypot(bot.pos.x - bot._lastPos.x, bot.pos.z - bot._lastPos.z) : 9;
+        if (bot.route && bot.route.length && moved < 0.25 && bot.state !== "heal") {
+          bot.route.shift();
+          if (!bot.route.length) bot.route = null;
+          bot.strafeDir *= -1;
         }
-      } else if (bot.route && bot.route.length && !botIn && !destIn) {
-        bot.route = null;
+        bot._lastPos = { x: bot.pos.x, z: bot.pos.z };
+        bot._stuckTimer = 0;
       }
       let routed = false;
       if (bot.route && bot.route.length && bot.state !== "heal") {

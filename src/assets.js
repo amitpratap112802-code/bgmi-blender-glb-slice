@@ -176,6 +176,13 @@ export function assetSize(name) {
   const info = normInfo(name);
   return info ? info.size : null;
 }
+// Bbox centre used by merged-geometry normalisation. Buildings add this
+// back as a position offset so merged LODs keep authored local coords
+// (door/interior alignment) instead of bbox-centred coords.
+export function assetCenter(name) {
+  const info = normInfo(name);
+  return info ? info.center : null;
+}
 
 // ---- procedural placeholder geometry (merged, vertex-coloured) ----
 function box(w, h, d, x, y, z, color, ry = 0, rx = 0, rz = 0) {
@@ -223,20 +230,54 @@ function fallbackGeometry(name) {
   let geom;
   switch (name) {
     case "building": case "building_b": case "building_c": case "building_d": {
-      const wall = { building: 0xcbb59a, building_b: 0xb7c3c9, building_c: 0xd3a184, building_d: 0xa9b79a }[name];
-      const parts = [
-        box(8, 6, 6, 0, 3, 0, wall),
-        box(8.5, 0.35, 6.5, 0, 6.15, 0, 0x6b4a3a),
-        box(1.1, 2.2, 0.15, 0, 1.1, 3.05, 0x3a2e26), // door +Z
-        box(2.6, 0.12, 1.1, 0, 2.5, 3.5, 0x8a4a34), // awning
-      ];
-      for (const sx of [-2.6, 2.6]) {
-        parts.push(box(1.3, 1.4, 0.12, sx, 1.7, 3.04, 0x2c3e4a));
-        parts.push(box(1.3, 1.4, 0.12, sx, 4.4, 3.04, 0x2c3e4a));
-        parts.push(box(1.3, 1.4, 0.12, sx, 4.4, -3.04, 0x2c3e4a));
+      // Enterable fallback shell: real door/window gaps, partition,
+      // floors and stairs matching src/interiors.js archetypes, so a
+      // missing building GLB never leaves a solid box over live
+      // interior collision/navigation.
+      const spec = {
+        building: { w: 8, d: 6, h: 6, floors: [3], doorX: 1.15, wall: 0xcbb59a },
+        building_b: { w: 7, d: 5.5, h: 3.1, floors: [], doorX: 0, wall: 0xb7c3c9 },
+        building_c: { w: 8, d: 7, h: 9, floors: [3, 6], doorX: 0, wall: 0xd3a184 },
+        building_d: { w: 10, d: 7, h: 4.2, floors: [], doorX: 2.9, wall: 0xa9b79a },
+      }[name];
+      const { w, d, h, doorX, wall } = spec;
+      const parts = [];
+      const seg = (x0, x1, y0, y1, z) => {
+        if (x1 - x0 > 0.02 && y1 - y0 > 0.02) {
+          parts.push(box(x1 - x0, y1 - y0, 0.25, (x0 + x1) / 2, (y0 + y1) / 2, z, wall));
+        }
+      };
+      // front wall with door gap + window gaps
+      const openings = [{ x: doorX, w: 1.2, sill: 0, top: 2.4 },
+        { x: -w / 4 - 0.6, w: 1.3, sill: 1.0, top: 2.4 },
+        ...(name === "building_d" ? [{ x: -1.6, w: 4.4, sill: 0, top: 2.6 }] : [])];
+      const edges = [-w / 2];
+      for (const o of openings.sort((a, b) => a.x - b.x)) edges.push(o.x - o.w / 2, o.x + o.w / 2);
+      edges.push(w / 2);
+      for (let i = 0; i < edges.length; i += 2) seg(edges[i], edges[i + 1], 0, h, d / 2 - 0.125);
+      for (const o of openings) { seg(o.x - o.w / 2, o.x + o.w / 2, 0, o.sill, d / 2 - 0.125); seg(o.x - o.w / 2, o.x + o.w / 2, o.top, h, d / 2 - 0.125); }
+      parts.push(box(w, h, 0.25, 0, h / 2, -d / 2 + 0.125, wall)); // back
+      for (const sx of [-1, 1]) parts.push(box(0.25, h, d, sx * (w / 2 - 0.125), h / 2, 0, wall));
+      parts.push(box(w, 0.18, d, 0, h + 0.09, 0, 0x6b4a3a)); // roof
+      parts.push(box(w - 0.4, 0.12, d - 0.4, 0, 0.06, 0, 0x8a7a66)); // ground floor
+      const px = name === "building_d" ? 1.4 : 0.35;
+      for (const f of [0, ...spec.floors]) {
+        if (f > 0) parts.push(box(w - 1.6, 0.16, d - 0.4, -0.55, f - 0.08, 0, 0x9a8a76));
+        if (name !== "building_d" || f === 0) {
+          parts.push(box(0.18, 2.2, d / 2 - 1.6, px, f + 1.22, (d / 2 - 0.25 + -0.55) / 2 + 0.55, 0xd8cbb4));
+          parts.push(box(0.18, 2.2, d / 2 - 1.9, px, f + 1.22, -(d / 4 + 0.85), 0xd8cbb4));
+        }
       }
-      parts.push(box(0.12, 1.4, 1.3, 4.04, 4.4, 0, 0x2c3e4a));
-      parts.push(box(0.12, 1.4, 1.3, -4.04, 4.4, 0, 0x2c3e4a));
+      if (name === "building_d") parts.push(box(6.15, 0.16, 2.3, -1.675, 2.52, -2.35, 0x9a8a76)); // mezzanine
+      for (const f of spec.floors) { // stair flight, east lane
+        for (let i = 0; i < 10; i++) {
+          const t = i / 9;
+          parts.push(box(1.1, 0.14, 0.5, w / 2 - 0.8, f - 3 + 0.25 + t * 2.75, (name === "building_c" && f === 6 ? -2.4 + t * 4.6 : 1.7 - t * 4.0), 0x7a6a58));
+        }
+      }
+      if (name === "building") { // authored front is -Z: mirror fallback
+        for (const g of parts) g.scale(1, 1, -1);
+      }
       geom = mergeParts(parts);
       break;
     }
