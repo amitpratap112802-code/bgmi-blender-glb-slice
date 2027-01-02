@@ -852,6 +852,47 @@ export class World {
       g.stroke();
     }
     g.fillStyle = "rgba(90,80,70,0.85)";
+    for (const b of this.buildingSpots) {
+      g.fillRect(toMap(b.x) - 2.5, toMap(b.z) - 2.5, 5, 5);
+    }
+    g.font = "bold 12px 'Segoe UI', sans-serif";
+    g.textAlign = "center";
+    for (const t of TOWNS) {
+      g.fillStyle = "rgba(0,0,0,0.55)";
+      g.fillText(t.name, toMap(t.x) + 1, toMap(t.z) - t.radius * 0.62 + 1);
+      g.fillStyle = "#ffffff";
+      g.fillText(t.name, toMap(t.x), toMap(t.z) - t.radius * 0.62);
+    }
+    this.minimapBase = canvas;
+  }
+
+  // ---------- loot ----------
+  resetLoot(seed) {
+    const rng = mulberry32(seed);
+    if (this.lootGroup) {
+      this.scene.remove(this.lootGroup);
+      this.lootGroup = null;
+    }
+    this.loot = [];
+    const addItem = (x, z, forced = null) => {
+      const roll = rng();
+      let type, subtype = null, amount = 1;
+      if (forced) { type = forced.type; subtype = forced.subtype; amount = forced.amount || 1; }
+      else if (roll < 0.34) {
+        type = "weapon";
+        const w = rng();
+        subtype = w < 0.4 ? "ar" : w < 0.7 ? "smg" : w < 0.9 ? "shotgun" : "sniper";
+      } else if (roll < 0.56) { type = "ammo"; amount = rng.int(20, 40); }
+      else if (roll < 0.72) { type = "medkit"; }
+      else if (roll < 0.84) { type = "drink"; }
+      else if (roll < 0.94) { type = "grenade"; amount = rng.int(1, 2); }
+      else { type = "weapon"; subtype = rng.chance(0.5) ? "ar" : "smg"; }
+      const y = heightAt(x, z);
+      this.loot.push({
+        id: this.loot.length, x, z, y, type, subtype, amount, taken: false,
+        label: lootLabel(type, subtype, amount),
+      });
+    };
     // Building loot economy (~160 total): indoor spots per archetype
     // (house 1, shop-house/warehouse 2, block 2) + showcase 6 = ~82
     // indoors; 1 outdoor doorstep item per building + a second for
