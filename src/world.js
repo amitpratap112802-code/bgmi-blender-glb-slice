@@ -5,7 +5,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { clamp, lerp, smoothstep, mulberry32, dist2d } from "./util.js";
-import { cloneMerged, cloneRaw, instancedSource, assetCenter, hasAsset } from "./assets.js";
+import { cloneMerged, cloneRaw, instancedSource, assetCenter, hasAsset } from "./assets.js?v=20270102c";
 import {
   ARCHETYPES, variationBoxes, worldColliders, groundHeightLocal,
   worldToLocal, localToWorld, insideLocal, zoneAt, routeWithin, lootSpots,
@@ -472,7 +472,7 @@ export class World {
     }
     const mesh = new THREE.Mesh(mergeGeometries(parts, false),
       new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }));
-    mesh.castShadow = true;
+    mesh.castShadow = false; // interior furniture: shadow pass saving
     mesh.receiveShadow = true;
     return mesh;
   }
@@ -986,7 +986,7 @@ export class World {
     const crateSources = instancedSource("crate");
     this.crateMeshes = crateSources.map((src) => {
       const mesh = new THREE.InstancedMesh(src.geometry, src.material, capacity);
-      mesh.castShadow = true;
+      mesh.castShadow = false; // loot crates: shadow pass saving
       mesh.frustumCulled = false;
       mesh.count = 0;
       this.lootGroup.add(mesh);
@@ -1002,13 +1002,14 @@ export class World {
     this.visibleLoot = [];
     this._refreshLootVisuals(this._lootFocus || { x: 0, z: 0 });
   }
-  // Only loot within 95 m of the focus is submitted for drawing; the
-  // instanced lists are compacted so far crates cost no triangles.
+  // Only loot near the focus is submitted for drawing (80 m HIGH /
+  // 55 m LOW); instanced lists are compacted so far crates cost nothing.
   _refreshLootVisuals(focus) {
     if (!this.iconMesh) return;
     this._lootFocus = { x: focus.x, z: focus.z };
+    const lootDist = this.quality === "HIGH" ? 80 : 55;
     this.visibleLoot = this.loot.filter((item) =>
-      !item.taken && dist2d(focus.x, focus.z, item.x, item.z) < 95);
+      !item.taken && dist2d(focus.x, focus.z, item.x, item.z) < lootDist);
     const dummy = new THREE.Object3D();
     for (const mesh of this.crateMeshes) {
       this.visibleLoot.forEach((item, i) => {
@@ -1074,8 +1075,8 @@ export class World {
       this._tierTimer = 0.4;
       const high = this.quality === "HIGH";
       const fullDist = high ? 38 : 26;
-      const hideDist = high ? 240 : 150;
-      const interiorDist = high ? 62 : 42;
+      const hideDist = high ? 210 : 135;
+      const interiorDist = high ? 48 : 34;
       const maxFull = high ? 2 : 1;
       // occupancy: player focus + bot positions; an occupied building's
       // interior never unloads (grace period after the last occupant)

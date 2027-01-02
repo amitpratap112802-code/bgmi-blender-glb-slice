@@ -2,7 +2,7 @@
 // mobile touch controls. DOM writes are cached so per-frame updates stay
 // cheap. Lobby/pause/summary screens are wired in game.js.
 import { clamp } from "./util.js";
-import { MAP_HALF, TOWNS } from "./world.js?v=20270102b";
+import { MAP_HALF, TOWNS } from "./world.js?v=20270102c";
 
 const $ = (id) => document.getElementById(id);
 

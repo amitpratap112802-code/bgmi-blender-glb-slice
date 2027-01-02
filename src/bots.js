@@ -3,8 +3,8 @@
 // distance so 20 skinned characters stay inside the frame budget.
 import * as THREE from "three";
 import { clamp, lerp, mulberry32, dist2d, headingOf, angleLerp, playAnim } from "./util.js";
-import { cloneCharacter, makeWeapon } from "./assets.js";
-import { heightAt, TOWNS } from "./world.js?v=20270102b";
+import { cloneCharacter, makeWeapon } from "./assets.js?v=20270102c";
+import { heightAt, TOWNS } from "./world.js?v=20270102c";
 
 export const BOT_NAMES = [
   "ViperX", "ShadowFox", "RogueOne", "NightHawk", "BlazeOP", "GhostRider",
@@ -293,9 +293,10 @@ export class BotManager {
           - dist2d(b.pos.x, b.pos.z, playerPos.x, playerPos.z));
       sorted.forEach((bot, i) => {
         const d = dist2d(bot.pos.x, bot.pos.z, playerPos.x, playerPos.z);
-        bot.char.setDetail(i < (this.world.quality === "HIGH" ? 2 : 1) && d < 42);
-        bot.char.setVisible(d < 165);
-        if (bot.gun) bot.gun.visible = d < 85; // far weapons: save calls/tris
+        const high = this.world.quality === "HIGH";
+        bot.char.setDetail(i < (high ? 2 : 1) && d < (high ? 38 : 30));
+        bot.char.setVisible(d < (high ? 165 : 125));
+        if (bot.gun) bot.gun.visible = d < (high ? 70 : 55); // far weapons
       });
       for (const bot of this.bots) {
         if (!bot.alive) bot.char.setVisible(

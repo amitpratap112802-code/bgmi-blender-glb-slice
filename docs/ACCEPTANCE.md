@@ -254,3 +254,69 @@ shells, so `?break=1` never leaves a solid box over live interiors.
 
 Verdict: **ready to push** pending parent live-link browser QA
 (draw calls/triangles, interior entry on the deployed build).
+
+---
+
+# Draw-Call Optimisation — Evidence (2 Jan 2027)
+
+Live browser QA after all-interiors + startup/cache fixes: game works
+(lobby, START drop, interior entry), but HIGH draw calls over the GPT
+budget (≤125 calls / ≤1.2M tris; LOW ≤100 / ≤800K):
+
+| Scene (before) | Calls | Tris |
+|---|---:|---:|
+| `?test=fight` HIGH | 162–165 | ~855k |
+| `?test=interior` HIGH | 142–148 | 786–804k |
+| drop HIGH | 66–104 | 708–744k |
+
+Triangles were inside budget; calls were not. Root cause: a full GLB
+clone costs one draw call per material primitive (buildings 13–16,
+showcase 27, hero 16, bot 15, weapon 5–7, buggy 16) and the shadow
+pass repeats every caster inside the sun frustum.
+
+## Changes (no gameplay/interior/bot/loot removal)
+
+- **Grouped full-detail clones** (`src/assets.js`): textured /
+  transparent / emissive primitives keep authored materials; every
+  plain-colour primitive merges into two vertex-colour buckets
+  (rough + metal) with exact colours and geometry/openings preserved.
+  Counts: building 16→6, b 13→3, c/d 13→4, showcase 27→11,
+  hero 16→4, bot 15→4, weapons 5–7→2, buggy body+wheels 16→~6.
+  Bot outfit tint is baked into tintable vertex colours; camo
+  textures stay authored. Tradeoff: normal-map detail on plain-colour
+  parts (trim/gear) is dropped; textured walls/roofs/camo keep theirs.
+- **Instanced props merged**: tree 3→1, rock 2→1, loot crate 3→1
+  instanced sources (per-primitive colours sampled, look unchanged).
+- **Shadow casters off** for interior furniture overlays, loot crates
+  and held weapons (hero/building/bot silhouettes still cast).
+- **Tighter distance caps**: building hide 240/150→210/135 m
+  (HIGH/LOW), furniture overlay 62/42→48/34 m, loot visuals
+  95→80/55 m, bot weapons 85→70/55 m, bot visibility LOW 165→125 m,
+  full-detail bots within 38/30 m, buggy hide 190/140 m. LOW keeps
+  no shadow pass, 1 full building, 1 full bot, 45% props.
+- Cache-bust bumped to `v=20270102c` (index, world and assets imports
+  uniformly, so no duplicate module instances).
+
+## Expected after (analytical, NOT browser-measured)
+
+Main-pass savings in the fight scene: hero −12, 2 full bots −22,
+2 full buildings ~−20, player weapon −5, instanced props/loot −5;
+shadow pass repeats most of the hero/bot/building savings, plus
+overlay/crate/weapon casters removed. Expected: **fight HIGH
+~75–95 calls, interior HIGH ~85–100, LOW fight ~70–90** — inside
+≤125 / ≤100 if the analytical model holds. Parent must re-measure
+`renderer.info` on the live link (`?test=fight`, `?test=interior`,
+`?quality=low`) before claiming the budgets pass. Triangles
+unchanged (~855k fight HIGH, inside ≤1.2M; LOW prop/bot caps keep
+it under the HIGH figure).
+
+## Evidence
+
+| Test | Result |
+|---|---|
+| Node QA interiors | **VERIFIED 43/43** |
+| JS syntax | **VERIFIED** `node --check` all `src/*.js` + tools |
+| GLB validator | **VERIFIED** `VALIDATE_OK`, 19 files |
+| Payload | **VERIFIED** 8,275,521 B (7.892 MiB) ≤ 8 MiB |
+| Gated WBC link grep | **VERIFIED** clean |
+| Draw calls after | **NOT VERIFIED in browser** — analytical estimate above; parent live re-measure required |

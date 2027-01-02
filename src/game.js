@@ -9,8 +9,8 @@ import {
 import {
   loadAssets, missingAssets, hasAsset, cloneCharacter, cloneMerged,
   makeWeapon, makeBuggy,
-} from "./assets.js";
-import { World, heightAt, TOWNS, lootLabel } from "./world.js?v=20270102b";
+} from "./assets.js?v=20270102c";
+import { World, heightAt, TOWNS, lootLabel } from "./world.js?v=20270102c";
 import { BotManager } from "./bots.js";
 import { createHUD } from "./hud.js";
 import { GameAudio } from "./audio.js";
@@ -1682,7 +1682,8 @@ function animate(now) {
     world.update(dt, player.pos, [player.pos, ...botManager.bots.filter((b) => b.alive).map((b) => b.pos)]);
     for (const buggy of buggies) {
       buggy.group.visible = player.inVehicle === buggy
-        || dist2d(buggy.pos.x, buggy.pos.z, player.pos.x, player.pos.z) < 240;
+        || dist2d(buggy.pos.x, buggy.pos.z, player.pos.x, player.pos.z)
+          < (settings.quality === "HIGH" ? 190 : 140);
     }
     // fx decay
     for (const t of tracers) {

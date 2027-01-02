@@ -125,6 +125,103 @@ function mergedGeometryOf(root, { skinned = false, exclude = null } = {}) {
   return mergeGeometries(parts, false);
 }
 
+// ---- grouped full-detail clones (draw-call budget) ----
+// A full GLB clone costs one draw call per material primitive (buildings
+// 13-27, hero/bot 15-16) and the shadow pass repeats every caster, which
+// put the fight scene at 162-165 calls vs the <=125 budget. Grouped
+// clones keep only textured / transparent / emissive primitives on their
+// authored materials and merge every plain-colour primitive into two
+// vertex-colour buckets (rough + metal), preserving geometry, colours
+// and openings exactly. Tradeoff: normal-map detail on plain-colour
+// parts (trim, gear) is dropped; textured walls/roofs/camo keep theirs.
+const groupedCache = new Map();
+function needsOwnMaterial(mat) {
+  if (!mat) return false;
+  if (mat.map || mat.transparent) return true;
+  return !!(mat.emissive && mat.emissiveIntensity > 0
+    && (mat.emissive.r + mat.emissive.g + mat.emissive.b) > 0.01);
+}
+function extractGeom(o, { skinned = false, color = null } = {}) {
+  let geom = o.geometry.clone();
+  if (geom.index) geom = geom.toNonIndexed();
+  if (!skinned) geom.applyMatrix4(o.matrixWorld);
+  const keep = ["position", "normal", "uv", "skinIndex", "skinWeight"];
+  for (const attr of Object.keys(geom.attributes)) {
+    if (!keep.includes(attr)) geom.deleteAttribute(attr);
+  }
+  if (!geom.attributes.uv) {
+    geom.setAttribute("uv", new THREE.BufferAttribute(
+      new Float32Array(geom.attributes.position.count * 2), 2));
+  }
+  if (!geom.attributes.normal) geom.computeVertexNormals();
+  if (color) {
+    const count = geom.attributes.position.count;
+    const colors = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      colors[i * 3] = color.r; colors[i * 3 + 1] = color.g; colors[i * 3 + 2] = color.b;
+    }
+    geom.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  }
+  return geom;
+}
+// Returns [{geometry, material}] — material null means vertex-colour
+// bucket; bucket material chosen by `metal` flag on the entry.
+function groupedParts(root, { skinned = false, exclude = null, colorFor = null } = {}) {
+  root.updateMatrixWorld(true);
+  const own = new Map(); // material uuid -> {material, parts}
+  const buckets = { rough: [], metal: [] };
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    if (exclude && exclude(o)) return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    // GLTFLoader splits multi-primitive meshes, so mats.length is 1 in
+    // practice; if an array ever appears, keep the whole mesh authored.
+    if (mats.length > 1 || needsOwnMaterial(mats[0])) {
+      const mat = mats[0];
+      if (!own.has(mat.uuid)) own.set(mat.uuid, { material: mat, parts: [] });
+      own.get(mat.uuid).parts.push(extractGeom(o, { skinned }));
+    } else {
+      const mat = mats[0];
+      let color = materialColor(mat);
+      if (colorFor) color = colorFor(mat, color.clone());
+      const bucket = (mat && mat.metalness >= 0.4) ? "metal" : "rough";
+      buckets[bucket].push(extractGeom(o, { skinned, color }));
+    }
+  });
+  const out = [];
+  for (const { material, parts } of own.values()) {
+    out.push({ geometry: mergeGeometries(parts, false), material, metal: false });
+  }
+  for (const [bucket, parts] of Object.entries(buckets)) {
+    if (parts.length) {
+      out.push({
+        geometry: mergeGeometries(parts, false), material: null,
+        metal: bucket === "metal",
+      });
+    }
+  }
+  return out;
+}
+function bucketMaterial(metal) {
+  const key = metal ? "vcBucket:metal" : "vcBucket:rough";
+  if (!materialCache.has(key)) {
+    materialCache.set(key, new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: metal ? 0.42 : 0.9,
+      metalness: metal ? 0.75 : 0.03,
+    }));
+  }
+  return materialCache.get(key);
+}
+function groupedMeshes(name, opts = {}) {
+  const cacheKey = `grouped:${name}:${opts.cacheSuffix || ""}`;
+  if (!groupedCache.has(cacheKey)) {
+    const gltf = templates.get(name);
+    groupedCache.set(cacheKey, gltf ? groupedParts(gltf.scene, opts) : null);
+  }
+  return groupedCache.get(cacheKey);
+}
+
 // Normalisation info for static assets: centre XZ on origin, base at y=0,
 // plus a sanity scale for assets far outside expected size.
 const SIZE_GUARDS = {
@@ -351,17 +448,25 @@ export function cloneMerged(name, tint = 0xffffff) {
 }
 
 // Full-detail clone with normalisation wrapper (centre XZ, base y=0).
+// Grouped materials (see groupedParts) keep it to ~4-6 draw calls.
 // Falls back to the merged placeholder when the GLB is missing.
 export function cloneFull(name) {
-  const gltf = templates.get(name);
-  if (!gltf) {
+  const parts = groupedMeshes(name);
+  if (!parts) {
     const group = new THREE.Group();
     group.add(cloneMerged(name));
     group.userData.fallback = true;
     return group;
   }
   const info = normInfo(name);
-  const inner = gltf.scene.clone(true);
+  const inner = new THREE.Group();
+  for (const part of parts) {
+    const mesh = new THREE.Mesh(part.geometry,
+      part.material || bucketMaterial(part.metal));
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    inner.add(mesh);
+  }
   if (info) {
     inner.position.set(-info.center.x, -info.center.y, -info.center.z);
   }
@@ -372,43 +477,38 @@ export function cloneFull(name) {
 }
 
 // Raw clone with authored origin preserved (no centre normalisation).
-// Used by the enterable showcase building, whose colliders/loot are coded
-// against its authored local coordinates. Falls back to merged placeholder.
+// Used by the enterable buildings, whose colliders/loot are coded
+// against authored local coordinates; grouped geometry is extracted in
+// authored space so openings still align. Falls back to merged shell.
 export function cloneRaw(name) {
-  const gltf = templates.get(name);
-  if (!gltf) {
+  const parts = groupedMeshes(name);
+  if (!parts) {
     const group = new THREE.Group();
     group.add(cloneMerged(name));
     group.userData.fallback = true;
     return group;
   }
-  const inner = gltf.scene.clone(true);
-  inner.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   const group = new THREE.Group();
-  group.add(inner);
+  for (const part of parts) {
+    const mesh = new THREE.Mesh(part.geometry,
+      part.material || bucketMaterial(part.metal));
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  }
   return group;
 }
 
-// Geometry+material sources for InstancedMesh props (tree/rock/crate/bush).
+// Single merged vertex-colour source for InstancedMesh props
+// (tree/rock/crate): 1 draw call instead of one per material primitive.
+// Colours are sampled per primitive, so the look is unchanged.
 export function instancedSource(name) {
-  const gltf = templates.get(name);
-  if (!gltf) {
-    return [{ geometry: fallbackGeometry(name), material: vertexColorMaterial() }];
+  if (hasAsset(name)) {
+    normInfo(name); // populates mergedGeomCache with normalised geometry
+    const geom = mergedGeomCache.get(name);
+    if (geom) return [{ geometry: geom, material: vertexColorMaterial() }];
   }
-  const info = normInfo(name);
-  const parts = [];
-  gltf.scene.updateMatrixWorld(true);
-  gltf.scene.traverse((o) => {
-    if (!o.isMesh) return;
-    const geom = o.geometry.clone();
-    geom.applyMatrix4(o.matrixWorld);
-    if (info) {
-      geom.translate(-info.center.x, -info.center.y, -info.center.z);
-      if (info.scale !== 1) geom.scale(info.scale, info.scale, info.scale);
-    }
-    parts.push({ geometry: geom, material: o.material });
-  });
-  return parts.length ? parts : [{ geometry: fallbackGeometry(name), material: vertexColorMaterial() }];
+  return [{ geometry: fallbackGeometry(name), material: vertexColorMaterial() }];
 }
 
 // ---- characters ----
@@ -493,32 +593,52 @@ export function cloneCharacter(name, tint = 0xffffff) {
   }
   const rig = cloneSkinnedScene(gltf);
   root.add(rig);
+  // Grouped full detail (~4 calls vs 15-16 primitives): textured camo
+  // prims keep authored materials, plain-colour prims merge into
+  // vertex-colour buckets with the outfit tint baked into tintable
+  // parts only. Original rig meshes stay hidden; bones drive all tiers.
+  const rigMeshes = [];
+  rig.traverse((o) => { if (o.isSkinnedMesh) rigMeshes.push(o); });
+  for (const m of rigMeshes) m.visible = false;
+  const tintColor = new THREE.Color(tint);
+  const parts = groupedMeshes(name, {
+    skinned: true,
+    cacheSuffix: `char:${tint}`,
+    colorFor: (mat, color) => (tint !== 0xffffff && TINTABLE.test(mat.name || "")
+      ? color.multiply(tintColor) : color),
+  }) || [];
+  const fullMeshes = [];
+  for (const part of parts) {
+    let mat = part.material;
+    if (mat && tint !== 0xffffff && TINTABLE.test(mat.name || "")) {
+      mat = tintedMaterial(mat, tint);
+    }
+    const mesh = new THREE.SkinnedMesh(part.geometry,
+      mat || bucketMaterial(part.metal));
+    if (rigMeshes.length) mesh.bind(rigMeshes[0].skeleton, rigMeshes[0].bindMatrix);
+    mesh.frustumCulled = false;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    root.add(mesh);
+    fullMeshes.push(mesh);
+  }
   // merged 1-call skinned LOD sharing the same skeleton
   let mergedMesh = null;
-  const fullMeshes = [];
-  rig.traverse((o) => { if (o.isSkinnedMesh) fullMeshes.push(o); });
   const cacheKey = `skinned:${name}`;
   if (!mergedGeomCache.has(cacheKey)) {
     mergedGeomCache.set(cacheKey, mergedGeometryOf(gltf.scene, { skinned: true }));
   }
   const mergedGeom = mergedGeomCache.get(cacheKey);
-  if (mergedGeom && fullMeshes.length) {
+  if (mergedGeom && rigMeshes.length) {
     const mat = new THREE.MeshStandardMaterial({
       vertexColors: true, color: tint, roughness: 0.88, metalness: 0.03,
     });
     mergedMesh = new THREE.SkinnedMesh(mergedGeom, mat);
-    mergedMesh.bind(fullMeshes[0].skeleton, fullMeshes[0].bindMatrix);
+    mergedMesh.bind(rigMeshes[0].skeleton, rigMeshes[0].bindMatrix);
     mergedMesh.frustumCulled = false;
     mergedMesh.castShadow = true;
     mergedMesh.visible = false;
     root.add(mergedMesh);
-  }
-  if (tint !== 0xffffff) {
-    for (const mesh of fullMeshes) {
-      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-      const tinted = mats.map((m) => (TINTABLE.test(m.name || "") ? tintedMaterial(m, tint) : m));
-      mesh.material = Array.isArray(mesh.material) ? tinted : tinted[0];
-    }
   }
   let hand = null;
   rig.traverse((o) => {
@@ -597,12 +717,18 @@ export function makeWeapon(type, { simple = false } = {}) {
         mergedGeomCache.set(key, mergedGeometryOf(templates.get(assetName).scene));
       }
       const mesh = new THREE.Mesh(mergedGeomCache.get(key), vertexColorMaterial(0xdddddd, 0.6));
-      mesh.castShadow = true;
+      mesh.castShadow = false; // held weapon: hero shadow is enough
       return mesh;
     }
-    const clone = templates.get(assetName).scene.clone(true);
-    clone.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-    return clone;
+    // grouped full weapon (~2-3 calls vs 5-7 primitives)
+    const group = new THREE.Group();
+    for (const part of groupedMeshes(assetName) || []) {
+      const mesh = new THREE.Mesh(part.geometry,
+        part.material || bucketMaterial(part.metal));
+      mesh.castShadow = false;
+      group.add(mesh);
+    }
+    return group;
   }
   if (hasAsset("rifle")) {
     // specific weapon GLB not generated yet: reuse the slice rifle, rescaled
@@ -613,16 +739,21 @@ export function makeWeapon(type, { simple = false } = {}) {
       }
       const mesh = new THREE.Mesh(mergedGeomCache.get(key), vertexColorMaterial(0xdddddd, 0.6));
       mesh.scale.setScalar(scaleFor);
-      mesh.castShadow = true;
+      mesh.castShadow = false;
       return mesh;
     }
-    const clone = templates.get("rifle").scene.clone(true);
-    clone.scale.setScalar(scaleFor);
-    clone.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-    return clone;
+    const group = new THREE.Group();
+    for (const part of groupedMeshes("rifle") || []) {
+      const mesh = new THREE.Mesh(part.geometry,
+        part.material || bucketMaterial(part.metal));
+      mesh.castShadow = false;
+      group.add(mesh);
+    }
+    group.scale.setScalar(scaleFor);
+    return group;
   }
   const mesh = new THREE.Mesh(proceduralGun(type), vertexColorMaterial(0xffffff, 0.6));
-  mesh.castShadow = true;
+  mesh.castShadow = false;
   return mesh;
 }
 export const weaponAssetOk = (type) => hasAsset(WEAPON_ASSET[type]) || hasAsset("rifle");
@@ -643,19 +774,25 @@ export function makeBuggy() {
       while (p) { if (wheelNodes.includes(p)) return true; p = p.parent; }
       return false;
     };
-    // full-detail body clone with wheel subtrees removed (wheels are
-    // re-added below as spinning holders)
+    // grouped body (wheel subtrees excluded; wheels re-added below as
+    // spinning holders) — ~2-3 calls instead of one per primitive
     if (info) {
-      const bodyClone = gltf.scene.clone(true);
-      const toRemove = [];
-      bodyClone.traverse((o) => {
-        if (/^wheel[_-]?[fr][lr]$/i.test(o.name || "")) toRemove.push(o);
-      });
-      for (const node of toRemove) node.parent?.remove(node);
-      bodyClone.position.set(-info.center.x, -info.center.y, -info.center.z);
+      const bodyInner = new THREE.Group();
+      const parts = groupedMeshes("buggy", {
+        cacheSuffix: "body",
+        exclude: (o) => isUnderWheel(o),
+      }) || [];
+      for (const part of parts) {
+        const mesh = new THREE.Mesh(part.geometry,
+          part.material || bucketMaterial(part.metal));
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        bodyInner.add(mesh);
+      }
+      bodyInner.position.set(-info.center.x, -info.center.y, -info.center.z);
       const bodyWrap = new THREE.Group();
       if (info.scale !== 1) bodyWrap.scale.setScalar(info.scale);
-      bodyWrap.add(bodyClone);
+      bodyWrap.add(bodyInner);
       group.add(bodyWrap);
     }
     gltf.scene.updateMatrixWorld(true);
@@ -676,12 +813,32 @@ export function makeBuggy() {
       const bb = new THREE.Box3();
       for (const p of geomParts) { p.g.computeBoundingBox(); bb.union(p.g.boundingBox); }
       const centre = bb.getCenter(new THREE.Vector3());
-      for (const p of geomParts) {
-        p.g.translate(-centre.x, -centre.y, -centre.z);
-        const mesh = new THREE.Mesh(p.g, p.mat);
-        mesh.castShadow = true;
-        holder.add(mesh);
-      }
+      // one merged vertex-colour mesh per wheel (tyre + hub colours kept)
+      const painted = geomParts.map((p) => {
+        let g = p.g.index ? p.g.toNonIndexed() : p.g;
+        g.translate(-centre.x, -centre.y, -centre.z);
+        const keep = ["position", "normal", "uv"];
+        for (const attr of Object.keys(g.attributes)) {
+          if (!keep.includes(attr)) g.deleteAttribute(attr);
+        }
+        if (!g.attributes.uv) {
+          g.setAttribute("uv", new THREE.BufferAttribute(
+            new Float32Array(g.attributes.position.count * 2), 2));
+        }
+        if (!g.attributes.normal) g.computeVertexNormals();
+        const color = materialColor(Array.isArray(p.mat) ? p.mat[0] : p.mat);
+        const count = g.attributes.position.count;
+        const colors = new Float32Array(count * 3);
+        for (let i = 0; i < count; i++) {
+          colors[i * 3] = color.r; colors[i * 3 + 1] = color.g; colors[i * 3 + 2] = color.b;
+        }
+        g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+        return g;
+      });
+      const wheelMesh = new THREE.Mesh(
+        mergeGeometries(painted, false), bucketMaterial(false));
+      wheelMesh.castShadow = true;
+      holder.add(wheelMesh);
       if (info) {
         holder.position.set(
           (centre.x - info.center.x) * info.scale,
