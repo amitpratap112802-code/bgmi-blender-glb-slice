@@ -10,7 +10,7 @@ import {
   loadAssets, missingAssets, hasAsset, cloneCharacter, cloneMerged,
   makeWeapon, makeBuggy,
 } from "./assets.js";
-import { World, heightAt, TOWNS, lootLabel } from "./world.js";
+import { World, heightAt, TOWNS, lootLabel } from "./world.js?v=20270102b";
 import { BotManager } from "./bots.js";
 import { createHUD } from "./hud.js";
 import { GameAudio } from "./audio.js";

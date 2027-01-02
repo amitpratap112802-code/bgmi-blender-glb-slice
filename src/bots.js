@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import { clamp, lerp, mulberry32, dist2d, headingOf, angleLerp, playAnim } from "./util.js";
 import { cloneCharacter, makeWeapon } from "./assets.js";
-import { heightAt, TOWNS } from "./world.js";
+import { heightAt, TOWNS } from "./world.js?v=20270102b";
 
 export const BOT_NAMES = [
   "ViperX", "ShadowFox", "RogueOne", "NightHawk", "BlazeOP", "GhostRider",
