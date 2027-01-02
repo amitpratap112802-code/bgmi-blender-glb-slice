@@ -186,3 +186,71 @@ the walls and occasionally target interior loot. Screenshots:
 - Full match to end screen, mobile device, real-GPU FPS, audible audio:
   NOT TESTED. Scripted end-screen hook exists (`__game.endMatch`) but was
   not browser-exercised this pass.
+
+---
+
+# All 44 Buildings Interiors — Acceptance Evidence (2 Jan 2027)
+
+Order: "Sab buildings me interiors karo". GPT two-tab exchange first
+(architecture + critique: real exterior openings as a first-class gate,
+camera collision, combat occlusion, bot decisions, zone exits, payload
+order, streaming, per-building evidence). Audit:
+`docs/INTERIOR_SYSTEM_AUDIT.md`. Coverage:
+`docs/BUILDING_INTERIOR_COVERAGE.md`. Node QA:
+`docs/INTERIOR_NODE_QA.md` (`tools/qa_interiors.mjs`).
+
+## Inventory correction
+
+Deterministic placement places **43 town buildings** (School 6/7 —
+placement guard exhausted, pre-existing) + 1 showcase = **44 structures
+total**. All 44 are enterable. Variants: shop-house 10, house 10,
+3-storey block 11, warehouse 12.
+
+## Archetype GLBs (Blender-scripted, real openings, no door leaves/glass)
+
+| Asset | Before | After | Tris after |
+|---|---:|---:|---:|
+| building.glb (A) | 541,300 B | 374,168 B | 4,608 |
+| building_b.glb | 162,972 B | 204,348 B | 1,800 |
+| building_c.glb | 248,524 B | 432,788 B | 5,836 |
+| building_d.glb | 193,060 B | 296,704 B | 3,844 |
+
+Net +162,152 B (A textures 256→128 px funded most of its interior).
+19 GLBs total **6,585,140 B (6.28 MiB), 113,394 tris, `VALIDATE_OK`**
+(no validator budget change needed). Renders (Blender Cycles, labelled
+renders, not gameplay): `exterior-opening-{a,b,c,d}.png`,
+`interior-{a-ground,a-upper,b,c-ground,c-upper,d-ground,d-mezzanine}.png`,
+`dense-town-render.png`.
+
+## Systems
+
+`src/interiors.js`: 4 archetypes, band-segmented wall collision with
+door/window gaps, partitions (stopping short where authored), stairs
+(C flight 2 in a second lane — same-lane switchback broke ground
+selection in QA), mezzanine, base + per-instance seed furniture
+(3 layouts × town palettes), zone-graph nav, loot spots. Quarter-turn
+rotations keep transformed AABBs exact. Bots: enter-for-loot decisions,
+pursue/retreat/zone-flee routing through doors/stairs, blocked
+recovery. Occlusion: player rays, bot LOS + shot recheck, grenade
+blast LOS, TPP camera fast-shorten/smooth-recover. Streaming: full GLB
+nearest 2 (HIGH)/1 (LOW), merged LOD, overlay within 62/42 m or
+occupied + 4 s grace. Fallback building GLBs are enterable procedural
+shells, so `?break=1` never leaves a solid box over live interiors.
+
+## Evidence
+
+| Test | Result |
+|---|---|
+| Node QA per building (entry, inside, top floor/mezzanine, exit, wall/partition/floor blocked, door/window/partition-door pass, camera ray, loot, variation) | **VERIFIED 43/43** + showcase Gate C |
+| Loot economy | **VERIFIED** 82 indoor + 54 building-outdoor + 24 town/scatter = 160; indoor share 60.3% |
+| Payload (cold first-playable, `tools/measure_payload.mjs`) | **VERIFIED** 8,073,237 → **8,267,099 B (7.884 MiB)** ≤ 8 MiB, headroom 121,509 B |
+| GLB validator | **VERIFIED** `VALIDATE_OK`, 19 files |
+| JS syntax | **VERIFIED** `node --check` all `src/*.js` + QA tools |
+| Fresh-copy serve | **VERIFIED** (see final commit report) |
+| Gated WBC link grep | **VERIFIED** clean |
+| Draw calls / triangles HIGH ≤125/≤1.2M, LOW ≤100/≤800K | **NOT VERIFIED in browser** — no usable headless Chromium in this environment (snap stub; meta-chromium refuses startup). Analytical bound: merged buildings ~189k tris total, trees 322k, bots 368k, terrain 29k; full-GLB cap 2/1, far bot weapons hidden, prop shadows off. Parent must measure `renderer.info` on the live link (`?test=fight`, `?quality=low`) before claiming budgets |
+| Real-GPU FPS / mobile indoor / full match to end screen | **NOT VERIFIED** |
+| Match reset ×3 | **PARTIAL** — loot/occupancy/route state model verified in Node QA; browser Play Again not exercised |
+
+Verdict: **ready to push** pending parent live-link browser QA
+(draw calls/triangles, interior entry on the deployed build).

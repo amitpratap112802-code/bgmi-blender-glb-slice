@@ -79,35 +79,43 @@
   },
   {
    "facing": "door/front faces -Z in glTF space (authored front +Y in Blender)",
-   "fallback": "none (reported in HUD)",
-   "kind": "building variant A: modular 8 m x 6 m, 2 floors, shopfront + balcony",
+   "fallback": "enterable procedural shell (src/assets.js) matching src/interiors.js archetype",
+   "kind": "enterable archetype A: 8x6m 2-storey shop-house, real door/shop/window openings, partition rooms, east stair lane, interior furniture",
    "name": "building",
    "origin": "ground centre",
-   "path": "assets/models/building.glb"
+   "path": "assets/models/building.glb",
+   "collision": "data-driven AABB walls/partitions/furniture + floor/stair ground height in src/interiors.js, transformed per instance",
+   "interior": "all placed instances enterable; per-instance seed layout/palette/loot, bot nav graph, distance streaming"
   },
   {
    "facing": "door/front faces +Z in glTF space",
-   "fallback": "procedural box house",
-   "kind": "building variant B: 1-storey house 7 m x 5.5 m, pitched terracotta roof, porch",
+   "fallback": "enterable procedural shell (src/assets.js) matching src/interiors.js archetype",
+   "kind": "enterable archetype B: 7x5.5m 1-storey house, real door/window openings, partition rooms, interior furniture",
    "name": "building_b",
    "origin": "ground centre",
-   "path": "assets/models/building_b.glb"
+   "path": "assets/models/building_b.glb",
+   "collision": "data-driven AABB walls/partitions/furniture + floor/stair ground height in src/interiors.js, transformed per instance",
+   "interior": "all placed instances enterable; per-instance seed layout/palette/loot, bot nav graph, distance streaming"
   },
   {
    "facing": "door/front faces +Z in glTF space",
-   "fallback": "procedural box block",
-   "kind": "building variant C: 3-storey block 8 m x 7 m, flat roof, balconies",
+   "fallback": "enterable procedural shell (src/assets.js) matching src/interiors.js archetype",
+   "kind": "enterable archetype C: 8x7m 3-storey block, real door/window openings, partition rooms, two stair lanes, interior furniture",
    "name": "building_c",
    "origin": "ground centre",
-   "path": "assets/models/building_c.glb"
+   "path": "assets/models/building_c.glb",
+   "collision": "data-driven AABB walls/partitions/furniture + floor/stair ground height in src/interiors.js, transformed per instance",
+   "interior": "all placed instances enterable; per-instance seed layout/palette/loot, bot nav graph, distance streaming"
   },
   {
    "facing": "shutter/door front faces +Z in glTF space (dock extends further +Z)",
-   "fallback": "procedural box warehouse",
-   "kind": "building variant D: warehouse/shop 10 m x 7 m, flat roof, roller shutter, loading dock",
+   "fallback": "enterable procedural shell (src/assets.js) matching src/interiors.js archetype",
+   "kind": "enterable archetype D: 10x7m warehouse, partially open roller shutter + personnel door, office partition, mezzanine + west stairs",
    "name": "building_d",
    "origin": "ground centre",
-   "path": "assets/models/building_d.glb"
+   "path": "assets/models/building_d.glb",
+   "collision": "data-driven AABB walls/partitions/furniture + floor/stair ground height in src/interiors.js, transformed per instance",
+   "interior": "all placed instances enterable; per-instance seed layout/palette/loot, bot nav graph, distance streaming"
   },
   {
    "facing": "forward -Z in glTF space",
@@ -178,5 +186,5 @@
  ],
  "conventions": "glTF space is Y-up. Blender +Y exports to glTF -Z; Blender -Y exports to glTF +Z. Weapon attach rotation on hand.R is (Math.PI/2, 0, 0) for rifle and all weapon_* assets.",
  "pipeline": "Blender 5.2.4 LTS, Python-scripted authoring (headless, rigid skinning for characters), glTF binary (GLB) export, original assets only",
- "version": 3
+ "version": 4
 }

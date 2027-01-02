@@ -730,7 +730,7 @@ export class World {
     for (const src of sources) {
       const mesh = new THREE.InstancedMesh(src.geometry, src.material, points.length);
       matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
-      mesh.castShadow = true;
+      mesh.castShadow = false; // instanced props: shadow-pass triangle saving
       mesh.receiveShadow = true;
       mesh.instanceMatrix.needsUpdate = true;
       mesh.frustumCulled = false;
@@ -764,7 +764,7 @@ export class World {
     });
     bushes.instanceMatrix.needsUpdate = true;
     bushes.frustumCulled = false;
-    bushes.castShadow = true;
+    bushes.castShadow = false;
     this.scene.add(bushes);
     this.bushMesh = bushes;
     this.propCounts = {

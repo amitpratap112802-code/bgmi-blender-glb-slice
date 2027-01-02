@@ -15,6 +15,7 @@ opponents are local AI bots.
 ![Gameplay in Pochinki](docs/screenshots/game-fight.png)
 ![Improved hero, aim pose](docs/screenshots/hero-new-aim.png)
 ![Showcase building interior](docs/screenshots/showcase-interior.png)
+![All archetypes, dense town render](docs/screenshots/dense-town-render.png)
 
 ## Honest authoring label
 
@@ -35,12 +36,15 @@ opponents are local AI bots.
 - **Drop:** freefall, then parachute (auto-deploy below 42 m, Space to deploy
   early), steer with WASD, altitude/speed HUD, landing banner by town.
 - **Island (~440 m):** terrain, sea and pond, road network, five towns —
-  Pochinki, Georgopol, School, Military Base, Rozhok — 43 solid buildings
-  from four modular GLB variants plus one **enterable showcase shop-house
-  in Pochinki** (two floors, distinct rooms, stairs, balcony, furniture
-  cover, interior loot on real surfaces; bots route through its door and
-  stairs), instanced trees/rocks/bushes, clouds. Other buildings are solid
-  AABB colliders with loot around and at doorsteps.
+  Pochinki, Georgopol, School, Military Base, Rozhok — **all 44 buildings
+  are enterable**: 43 town buildings across four archetypes (2-storey
+  shop-house, 1-storey house, 3-storey block, warehouse with mezzanine)
+  plus the Pochinki showcase shop-house. Every building has real
+  door/window openings, partition rooms, stairs where multi-floor,
+  furniture cover, indoor loot on surfaces and an exit; per-instance
+  seed layouts and town palettes vary the interiors, bots route through
+  doors/stairs to loot, pursue and flee the zone, and interiors stream
+  by distance/occupancy. See `docs/BUILDING_INTERIOR_COVERAGE.md`.
 - **Player:** over-shoulder camera with collision, pointer-lock look, WASD,
   sprint + stamina, jump, crouch, ADS (sniper scope overlay), hitscan fire
   with spread/headshots/tracers/muzzle effects, reload animation, health +
@@ -156,7 +160,8 @@ Software-GL frame times are not real-GPU proof.
 index.html                  game page + HUD DOM
 viewer.html                 original asset slice viewer
 src/game.js                 match flow, player, combat, camera, zone, buggy
-src/world.js                island, towns, loot, colliders
+src/world.js                island, towns, loot, colliders, streaming
+src/interiors.js            archetype interiors: collision/nav/loot data
 src/bots.js                 bot AI
 src/assets.js               GLB loading, LOD tiers, fallbacks
 src/hud.js                  HUD, minimap, compass
@@ -178,7 +183,8 @@ docs/screenshots/           lobby / drop / gameplay / fallback captures
 - Scripted authoring is not hand modelling; faces/clothing remain stylized,
   rigid skinning can show seams at extreme poses, and left-hand weapon
   contact is approximate.
-- Buildings are solid — no interiors or roof access; loot is outside.
+- All 44 buildings are enterable; roofs are not accessible except the
+  showcase balcony. Windows are open (no breakable glass).
 - Bots spawn on the ground looting (no bot parachutes); there is no plane
   ride intro, no armour/helmet items and no swimming.
 - KTX2/Meshopt compression and real-GPU HIGH/ULTRA frame-time verification

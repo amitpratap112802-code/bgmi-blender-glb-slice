@@ -336,11 +336,11 @@ async function boot() {
   startBtn.textContent = "START MATCH";
   if (missing.length) {
     statusEl.textContent =
-      `${18 - missing.length}/18 GLB assets loaded. Procedural placeholders in use for: ${missing.join(", ")}.`;
+      `${19 - missing.length}/19 GLB assets loaded. Procedural placeholders in use for: ${missing.join(", ")}.`;
     hud.setFallbackNote(
       `Fallback placeholders active (missing GLB): ${missing.join(", ")}`);
   } else {
-    statusEl.textContent = "All 18 GLB assets loaded. Good luck, soldier.";
+    statusEl.textContent = "All 19 GLB assets loaded. Good luck, soldier.";
     hud.setFallbackNote(null);
   }
   phase = "lobby";

@@ -66,8 +66,9 @@ export class BotManager {
       const weaponRoll = rng();
       let acc = 0, weapon = "ar";
       for (const [w, p] of BOT_WEAPONS) { acc += p; if (weaponRoll < acc) { weapon = w; break; } }
+      let gun = null;
       if (char.hand) {
-        const gun = makeWeapon(weapon, { simple: true });
+        gun = makeWeapon(weapon, { simple: true });
         gun.rotation.set(Math.PI / 2, 0, 0);
         gun.position.set(0, 0.02, 0);
         char.hand.add(gun);
@@ -81,6 +82,7 @@ export class BotManager {
         hp: 100,
         alive: true,
         weapon,
+        gun,
         skill: rng.range(0.55, 1.05),
         speed: rng.range(3.7, 5.0),
         state: "loot",
@@ -293,6 +295,7 @@ export class BotManager {
         const d = dist2d(bot.pos.x, bot.pos.z, playerPos.x, playerPos.z);
         bot.char.setDetail(i < (this.world.quality === "HIGH" ? 2 : 1) && d < 42);
         bot.char.setVisible(d < 165);
+        if (bot.gun) bot.gun.visible = d < 85; // far weapons: save calls/tris
       });
       for (const bot of this.bots) {
         if (!bot.alive) bot.char.setVisible(
